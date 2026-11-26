@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f4f6f8">
+<meta name="theme-color" content="#fbf8f3">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="theme.css">
 <title>Syncy</title>
 <!--
@@ -401,6 +404,7 @@ details.card > summary { min-height: 44px; display: flex; align-items: center; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
 </style>
+<link rel="stylesheet" href="premium-app.css">
 </head>
 <body>
 
@@ -574,7 +578,9 @@ const PERSONAS = [
 ];
 const personaFor = url => PERSONAS.find(p => parseProfile(p.url).profile_url === url);
 
-const COLORS = ['var(--avatar-rust)', 'var(--avatar-forest)', 'var(--avatar-blue)', 'var(--avatar-violet)', 'var(--avatar-teal)', 'var(--avatar-ochre)', 'var(--avatar-steel)', 'var(--avatar-slate)'];
+// Premium v2: warm-grey avatar tints with ink initials, and one muted colour per project shown as a dot.
+const COLORS = ['var(--avatar-1)', 'var(--avatar-2)', 'var(--avatar-3)', 'var(--avatar-4)', 'var(--avatar-5)', 'var(--avatar-6)'];
+const PROJECT_COLORS = ['var(--project-1)', 'var(--project-2)', 'var(--project-3)', 'var(--project-4)', 'var(--project-5)', 'var(--project-6)'];
 const STAGE_LABEL = { to_follow_up: 'To follow up', followed_up: 'Followed up', meeting_set: 'Meeting set', won: 'Won', not_relevant: 'Not relevant' };
 
 let ui;
@@ -620,14 +626,16 @@ function avatar(name, size) {
 // With a url, the badge is a link that opens the profile (clicks don't bubble into the row).
 function srcBadge(source, url) {
   const cls = source === 'qr_xing' ? 'src xi' : source === 'qr_linkedin' ? 'src li' : 'src ot';
-  const label = source === 'qr_xing' ? 'X' : source === 'qr_linkedin' ? 'in' : '↗';
+  const label = source === 'qr_xing' ? 'Xing' : source === 'qr_linkedin' ? 'in' : 'link';
   const href = url && normalizeUrl(url);
   if (!href) return `<span class="${cls}">${label}</span>`;
   return `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="Open ${SOURCE_LABEL[source] || 'profile'}" onclick="event.stopPropagation()">${label}</a>`;
 }
 function initials2(name) { return (String(name || '?').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2) || '?').toUpperCase(); }
-function projTag(p) { return `<span class="ptag" style="background:${color(p.name)}">${esc(initials2(p.name))}</span>`; }
-function projThumb(p) { return p.emoji ? `<span class="pthumb" style="background:var(--grey-soft)">${esc(p.emoji)}</span>` : `<span class="pthumb" style="background:${color(p.name)}">${esc(initials2(p.name))}</span>`; }
+function projColor(p) { let h = 0; for (const c of p?.name || '?') h = (h * 31 + c.charCodeAt(0)) >>> 0; return PROJECT_COLORS[h % PROJECT_COLORS.length]; }
+function projTag(p) { return `<span class="ptag" style="background:${projColor(p)}" aria-hidden="true"></span>`; }
+function projThumb(p) { return `<span class="pthumb" aria-hidden="true"><span style="background:${projColor(p)}"></span></span>`; }
+const isOverdue = c => c.next_step_date && c.next_step_date < db.TODAY && ['to_follow_up', 'followed_up'].includes(c.stage);
 const SOURCE_LABEL = { qr_linkedin: 'LinkedIn', qr_xing: 'Xing', qr_other: 'Profile', manual: 'Manual' };
 function fmtDate(iso) { return iso ? new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : ''; }
 function addDays(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
@@ -645,14 +653,14 @@ function qrSvg(seed) {
 
 // Navigation icons use a consistent outline style across tabs.
 const ICONS = {
-  today: '<svg viewBox="0 0 24 24"><defs><linearGradient id="gi-sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd36b"/><stop offset="1" stop-color="#f08c18"/></linearGradient></defs><g fill="none" stroke="#f3a33f" stroke-width="2" stroke-linecap="round"><path d="M12 2.2v2M12 19.8v2M2.2 12h2M19.8 12h2M4.8 4.8l1.4 1.4M17.8 17.8l1.4 1.4M4.8 19.2l1.4-1.4M17.8 6.2l1.4-1.4"/></g><circle cx="12" cy="12" r="5.2" fill="url(#gi-sun)"/><ellipse cx="10.3" cy="9.9" rx="2.6" ry="1.7" fill="#fff" opacity=".55"/></svg>',
-  contacts: '<svg viewBox="0 0 24 24"><defs><linearGradient id="gi-p1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fc7ff"/><stop offset="1" stop-color="#2f6db5"/></linearGradient><linearGradient id="gi-p2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fe0a8"/><stop offset="1" stop-color="#2c8a57"/></linearGradient></defs><g fill="url(#gi-p2)"><circle cx="16.6" cy="8.1" r="2.9"/><path d="M11.6 20c.6-3.4 2.6-5.2 5-5.2s4.4 1.8 5 5.2z"/></g><g fill="url(#gi-p1)"><circle cx="8.4" cy="7.4" r="3.6"/><path d="M2.2 20c.7-4 3.2-6.1 6.2-6.1s5.5 2.1 6.2 6.1z"/></g><ellipse cx="7.3" cy="5.9" rx="1.7" ry="1.1" fill="#fff" opacity=".55"/><ellipse cx="15.8" cy="6.9" rx="1.3" ry=".9" fill="#fff" opacity=".5"/></svg>',
-  projects: '<svg viewBox="0 0 24 24"><defs><linearGradient id="gi-fo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c3a6ff"/><stop offset="1" stop-color="#7a4bc0"/></linearGradient></defs><path d="M3 6.5c0-1.1.9-2 2-2h4.2l2 2.3H19c1.1 0 2 .9 2 2V17c0 1.7-1.3 3-3 3H6c-1.7 0-3-1.3-3-3z" fill="url(#gi-fo)"/><path d="M3 8.8h18v1.6H3z" fill="#fff" opacity=".25"/><ellipse cx="8" cy="7.2" rx="3.2" ry="1.1" fill="#fff" opacity=".4"/></svg>',
+  today: '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  contacts: '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.4 0 4 1.6 4.6 4.5"/></svg>',
+  projects: '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
   qr: '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>',
   mic: '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/></svg>',
   note: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3.5h8l4 4V20a1 1 0 0 1-1 1H7a2 2 0 0 1-2-2V5.5a2 2 0 0 1 2-2Z"/><path d="M14 3.5v5h5M8.5 13h7M8.5 17h7"/></svg>',
   spark: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/><path d="m19 16 .7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7L19 16Z"/></svg>',
-  dash: '<svg viewBox="0 0 24 24"><defs><linearGradient id="gi-d1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb470"/><stop offset="1" stop-color="#e4602a"/></linearGradient><linearGradient id="gi-d2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fc7ff"/><stop offset="1" stop-color="#2f6db5"/></linearGradient><linearGradient id="gi-d3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fe0a8"/><stop offset="1" stop-color="#2c8a57"/></linearGradient><linearGradient id="gi-d4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c3a6ff"/><stop offset="1" stop-color="#7a4bc0"/></linearGradient></defs><rect x="3" y="3" width="8.4" height="8.4" rx="2.4" fill="url(#gi-d1)"/><rect x="12.6" y="3" width="8.4" height="8.4" rx="2.4" fill="url(#gi-d2)"/><rect x="3" y="12.6" width="8.4" height="8.4" rx="2.4" fill="url(#gi-d3)"/><rect x="12.6" y="12.6" width="8.4" height="8.4" rx="2.4" fill="url(#gi-d4)"/><ellipse cx="7.2" cy="5.3" rx="3" ry="1.2" fill="#fff" opacity=".4"/><ellipse cx="16.8" cy="5.3" rx="3" ry="1.2" fill="#fff" opacity=".4"/></svg>',
+  dash: '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>',
 };
 
 // ---------- navigation ----------
@@ -795,17 +803,20 @@ function personRow(c, assignable) {
   const selecting = assignable && Array.isArray(ui.sel);
   const checked = selecting && ui.sel.includes(c.id);
   const act = selecting ? `toggleSel('${c.id}')` : `openContact('${c.id}')`;
-  const status = c.status === 'captured'
-    ? '<span class="pill">Needs a note</span>'
-    : `${p ? `<span class="pill grey">${projTag(p)} ${esc(p.name.split(':')[0])}</span>` : '<span class="pill grey">No project</span>'}${c.next_step ? `<span class="pill grey">→ ${esc(c.next_step)}${c.next_step_date ? ' · ' + fmtDate(c.next_step_date) : ''}</span>` : ''}`;
+  const line = c.status === 'captured'
+    ? 'Scanned, no note yet'
+    : `${p ? projTag(p) : ''}<span>${c.next_step ? esc(c.next_step) : p ? esc(p.name.split(':')[0]) : 'No project'}</span>`;
+  const right = c.status === 'captured' ? '<span class="pill">Needs a note</span>'
+    : isOverdue(c) ? '<span class="pill over">Overdue</span>'
+    : c.next_step_date ? `<span class="when">${fmtDate(c.next_step_date)}</span>` : '';
   return `<div class="card person${checked ? ' selected' : ''}"${assignable && !selecting ? ` data-cid="${c.id}"` : ''} role="button" tabindex="0" aria-label="${esc(c.name || c.profile_slug)}" onclick="${act}" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();${act}}">
     ${selecting ? `<span class="sel-dot">${checked ? '✓' : ''}</span>` : ''}
     ${avatar(c.name)}
     <div class="meta">
       <div class="name">${esc(c.name || c.profile_slug)} ${srcBadge(c.source, c.profile_url)}</div>
-      <div class="role">${c.role || c.company ? esc([c.role, c.company].filter(Boolean).join(' · ')) : esc(c.profile_url)}</div>
-      <div class="next">${status}</div>
-    </div></div>`;
+      ${c.role || c.company ? `<div class="role">${esc([c.role, c.company].filter(Boolean).join(' · '))}</div>` : ''}
+      <div class="next">${line}</div>
+    </div>${right ? `<span class="row-end">${right}</span>` : ''}</div>`;
 }
 
 const SCREENS = {
@@ -821,12 +832,9 @@ const SCREENS = {
     return `
       <div class="title" style="display:flex;align-items:center;justify-content:space-between">Contacts
         <span style="display:flex;align-items:center;gap:8px"><button class="linkbtn" onclick="toggleSelectMode()">${selecting ? 'Done' : 'Select'}</button>${gearBtn()}</span></div>
-      <p class="sub">${selecting
-        ? 'Tap the contacts to move, then choose a project below.'
-        : 'Grouped by project. Drag a card onto a group (press and hold on the phone), or tap Select for several at once.'}
-        Filters and sorting: <a href="dashboard.html" class="linkbtn">dashboard</a>.</p>
-      ${groups.map(g => contactGroup(g.p.id, `${projTag(g.p)} ${esc(g.p.name)} · ${g.list.length}`, g.list, 'No one yet')).join('')}
-      ${contactGroup('', `No project yet · ${none.length}`, none, 'Everyone is assigned')}
+      ${selecting ? '<p class="sub">Tap the contacts to move, then choose a project below.</p>' : ''}
+      ${groups.map(g => contactGroup(g.p.id, `${projTag(g.p)} ${esc(g.p.name)} <span class="n">${g.list.length}</span>`, g.list, 'No one yet')).join('')}
+      ${contactGroup('', `No project yet <span class="n">${none.length}</span>`, none, 'Everyone is assigned')}
       ${selecting && ui.sel.length ? `<div class="card assignbar">
         <div class="small" style="font-weight:650">${ui.sel.length} selected → assign to</div>
         <div class="pchips" style="margin-top:8px">
@@ -838,7 +846,7 @@ const SCREENS = {
     const all = db.list('contacts');
     return `
       <div class="title" style="display:flex;align-items:center;justify-content:space-between">Your projects ${gearBtn()}</div>
-      <p class="sub small">The AI compares every new contact with these descriptions. Imported Notion projects are copied into Syncy and work like your other projects.</p>
+      <p class="sub small">Syncy matches everyone you meet to these.</p>
       ${projects().map(p => {
         if (ui.projForm === p.id) return projectFormHtml(p);
         const list = all.filter(c => c.project_id === p.id);
@@ -854,7 +862,7 @@ const SCREENS = {
         </div>`;
       }).join('')}
       <details class="card" ${projects().length ? '' : 'open'}>
-        <summary style="font-weight:600;cursor:pointer">＋ Add a project</summary>
+        <summary>Add a project</summary>
         <label class="field"><span>Name</span><input class="edit" id="pName" placeholder="e.g. Find a UX designer partner"></label>
         <label class="field"><span>What are you looking for?</span><textarea class="edit" id="pDesc" rows="3" placeholder="One or two sentences. The AI matches contacts against this."></textarea></label>
         <label class="field"><span>Icon</span><input class="edit" id="pEmoji" maxlength="4" value="📌" placeholder="No icon"></label>
@@ -862,7 +870,7 @@ const SCREENS = {
         <button class="btn btn-primary btn-block" style="margin-top:12px" onclick="addProject()">Add project</button>
       </details>
       <details class="card projects-import" style="margin-top:10px" ${notionUi.connected || notionUi.busy || notionUi.message ? 'open' : ''}>
-        <summary style="font-weight:600;cursor:pointer">＋ Import project</summary>
+        <summary>Import from Notion</summary>
         <p class="muted small">Connect a workspace, choose a shared Notion projects database, and copy its projects into Syncy.</p>
         ${notionUi.connected ? `<div class="muted small" style="margin-bottom:10px">Connected${notionUi.workspace ? ` to ${esc(notionUi.workspace)}` : ''} · Notion access stays private to your account</div>
           <button class="btn" onclick="loadNotionSources()" ${notionUi.busy ? 'disabled' : ''}>Choose database</button>
@@ -887,7 +895,7 @@ const SCREENS = {
       </div>
       <div class="detected">${hit
         ? `<div class="ok">✓ ${SOURCE_LABEL[hit.source]} profile saved</div>
-           <div class="saved-row"><div><span>name</span>${esc(hit.name || '—')}</div><div><span>profile_slug</span>${esc(hit.profile_slug)}</div><div><span>profile_url</span><code>${esc(hit.profile_url)}</code></div></div>`
+           <div class="scan-name">${esc(hit.name || 'Saved')}</div>`
         : '<div>Point the camera at a LinkedIn or Xing QR code</div>'}</div>
       ${hit ? '' : `<div class="demo-pick">
         ${db.live ? '' : `
@@ -896,7 +904,7 @@ const SCREENS = {
           const parsed = parseProfile(p.url);
           const taken = db.findContact(ui.eventId, parsed.profile_url);
           return `<button class="chip" ${taken ? 'disabled' : ''} onclick="scanned('${p.url}')">
-            ${avatar(parsed.name)}<span style="flex:1">${esc(parsed.name)}<small>${taken ? 'Already scanned at this event' : esc(parsed.profile_url)}</small></span>${srcBadge(parsed.source)}</button>`;
+            ${avatar(parsed.name)}<span style="flex:1">${esc(parsed.name)}<small>${taken ? 'Already scanned here' : esc(p.role)}</small></span>${srcBadge(parsed.source)}</button>`;
         }).join('')}`}
         <p style="margin-top:12px">…or paste any profile link the QR would contain:</p>
         <div class="urlrow"><input id="urlIn" placeholder="linkedin.com/in/max-mustermann-12ab" onkeydown="if(event.key==='Enter')scanUrl()"><button onclick="scanUrl()">Scan</button></div>
@@ -918,19 +926,11 @@ const SCREENS = {
     const canProcess = !alreadyProcessed && !processPending && (textMode ? ui.noteText.trim().length > 0 : voiceDone && ui.noteText.trim().length > 0);
     return `
       <div class="flowbar"><button class="icon-btn" aria-label="Back to today" ${voiceBusy ? 'disabled' : ''} onclick="go('today')">✕</button><span class="step">Note</span><span class="flow-end" aria-hidden="true"></span></div>
-      <div class="linkchip">${srcBadge(c.source, c.profile_url)}<code>${esc(c.profile_url)}</code><span class="pill ok">✓ saved</span></div>
-      <div class="label">Which project is ${esc((c.name || 'this person').split(' ')[0])} for? <span class="ai">optional</span></div>
-      <div class="pchips" id="pchips">
-        <button class="pchip ${c.project_set_by === 'user' ? '' : 'on'}" data-id="" onclick="pickProject('')">${ICONS.spark} Let AI suggest</button>
-        ${projects().map(p => `<button class="pchip ${c.project_set_by === 'user' && c.project_id === p.id ? 'on' : ''}" data-id="${p.id}" onclick="pickProject('${p.id}')">${projTag(p)} ${esc(p.name)}</button>`).join('')}
-        <button class="pchip ${c.project_set_by === 'user' && !c.project_id ? 'on' : ''}" data-id="none" onclick="pickProject('none')">No project</button>
-      </div>
       <div class="title" style="margin-top:14px">How did it go with ${esc((c.name || 'them').split(' ')[0])}?</div>
       <div class="seg" role="tablist">
-        <button class="${textMode ? '' : 'on'}" ${modeBusy ? 'disabled' : ''} onclick="setNoteMode('voice')">${ICONS.mic} Voice memo</button>
-        <button class="${textMode ? 'on' : ''}" ${modeBusy ? 'disabled' : ''} onclick="setNoteMode('text')">${ICONS.note} Write a note</button>
+        <button class="${textMode ? '' : 'on'}" ${modeBusy ? 'disabled' : ''} onclick="setNoteMode('voice')">Voice memo</button>
+        <button class="${textMode ? 'on' : ''}" ${modeBusy ? 'disabled' : ''} onclick="setNoteMode('text')">Typed note</button>
       </div>
-      <div class="prompts"><span>Who are they?</span><span>What do they need?</span><span>What did you agree?</span></div>
       ${textMode ? `
         <textarea class="edit" id="noteIn" rows="7" placeholder="e.g. Runs procurement at X, needs a React dev from January, call him Tuesday." oninput="ui.noteText=this.value;document.getElementById('procBtn').disabled=!this.value.trim()">${esc(ui.noteText)}</textarea>
         ${persona ? `<button class="linkbtn" style="margin-top:6px" onclick="useDemoNote()">Use demo note</button>` : ''}`
@@ -942,17 +942,19 @@ const SCREENS = {
           <div class="wave" id="wave">${'<i></i>'.repeat(28)}</div>
         </div>`}
         ${voiceBusy ? '' : `<div class="card transcript">${voiceDone
-          ? `<div class="label" style="margin-top:0">Transcript <span class="ai">edit if needed</span></div>
+          ? `<div class="label" style="margin-top:0">Transcript · tap to fix a word</div>
              <textarea class="edit" rows="6" oninput="ui.noteText=this.value;document.getElementById('procBtn').disabled=!this.value.trim()">${esc(ui.noteText)}</textarea>`
           : voiceFailed ? `<span style="color:var(--danger)">${esc(ui.error || 'Transcription failed. Record again and retry.')}</span>`
           : `<span class="${r.status === 'recording' ? '' : 'muted'}" id="txlive">${r.status === 'recording' ? 'Recording audio…' : 'Tap the microphone to record.'}</span>${r.status === 'recording' ? '<span class="caret"></span>' : ''}`}
         </div>`}
-        ${voiceDone || voiceFailed ? `<button class="linkbtn" style="margin-top:6px" onclick="rerecord()">↺ Record again</button>` : ''}`}
-      <div class="row" style="margin-top:16px">
-        <button class="btn" style="flex:0 0 auto" ${voiceBusy ? 'disabled' : ''} onclick="go('today')">Later</button>
-        <button class="btn btn-primary" id="procBtn" ${canProcess || alreadyProcessed ? '' : 'disabled'} onclick="${alreadyProcessed ? `openContact('${c.id}')` : 'processNote()'}">${processPending ? 'Processing…' : alreadyProcessed ? (c.status === 'saved' ? 'View contact' : 'View insights') : `${ICONS.spark} Process`}</button>
-      </div>
-      <p class="muted small" style="margin-top:8px">“Later” keeps ${esc((c.name || 'the contact').split(' ')[0])} on your list with a “Needs a note” badge.</p>`;
+        `}
+      <div class="footer">
+        <button class="btn btn-primary btn-block" id="procBtn" ${canProcess || alreadyProcessed ? '' : 'disabled'} onclick="${alreadyProcessed ? `openContact('${c.id}')` : 'processNote()'}">${processPending ? 'Processing…' : alreadyProcessed ? (c.status === 'saved' ? 'View contact' : 'View the card') : 'Make the card'}</button>
+        <div class="footer-links">
+          ${!textMode && (voiceDone || voiceFailed) ? `<button class="linkbtn" onclick="rerecord()">Record again</button>` : ''}
+          <button class="linkbtn" ${voiceBusy ? 'disabled' : ''} onclick="go('today')">Note it later</button>
+        </div>
+      </div>`;
   },
 
   processing() {
@@ -964,7 +966,7 @@ const SCREENS = {
       <div class="proc">
         <div class="orb"></div>
         <div class="title" style="margin-top:22px">Working on it…</div>
-        <div class="muted small">${esc(c.name || c.profile_slug)} · a few seconds</div>
+        <div class="muted small">${esc(c.name || 'Your contact')}</div>
         <ul class="steps" id="steps">${procSteps(c).map(s => `<li><span class="ic"></span>${s}</li>`).join('')}</ul>
       </div>`;
   },
@@ -975,36 +977,39 @@ const SCREENS = {
     const editingSaved = ui.from === 'detail';
     return `
       <div class="flowbar"><button class="icon-btn" aria-label="${editingSaved ? 'Back to contact' : 'Back to note'}" onclick="${editingSaved ? `openContact('${d.id}')` : `go('note')`}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><span class="step">${editingSaved ? 'Edit contact' : 'Review'}</span><span class="flow-end" aria-hidden="true"></span></div>
-      <div class="who">${avatar(d.name, 54)}<div style="flex:1;min-width:0">
+      <div class="who">${avatar(d.name, 56)}<div style="flex:1;min-width:0">
         <div class="n">${esc(d.name || d.profile_slug)}</div>
-        <div class="r">${esc(SOURCE_LABEL[d.source])} · ${ev ? esc(ev.name) : 'No event'}</div></div>${srcBadge(d.source, d.profile_url)}</div>
+        <div class="r">${srcBadge(d.source, d.profile_url)}${ev ? esc(ev.name) : 'No event'}</div></div></div>
+
+      <div class="label"><span class="ai-tag" id="reviewSummarySource">${d.summary_edited_by_user ? 'Summary · edited by you' : 'Summary by Syncy · tap to edit'}</span></div>
+      <textarea class="summary-edit" rows="3" aria-label="Summary" oninput="ui.draft.summary=this.value;ui.draft.summary_edited_by_user=true;document.getElementById('reviewSummarySource').textContent='Summary · edited by you'">${esc(d.summary)}</textarea>
 
       <div class="match">
-        <div class="head"><b class="small">Assign a project</b>${d.project_set_by === 'user'
-          ? '<span class="pill grey">Set by you</span>'
-          : d.project_id ? `<span class="pill ok">AI suggestion · ${esc(d.match_confidence || '')} fit</span>` : '<span class="pill grey">AI found no match</span>'}</div>
-        <select class="edit" onchange="assignProject(this.value)">
-          ${projects().map(p => `<option value="${p.id}" ${p.id === d.project_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
-          <option value="" ${!d.project_id ? 'selected' : ''}>No project</option>
-        </select>
-        ${d.match_reason ? `<div class="reason">${esc(d.match_reason)}</div>` : ''}
+        <div class="head"><span class="label" style="margin:0">Project</span>${d.project_set_by === 'user'
+          ? '<span class="small muted">Set by you</span>'
+          : d.project_id ? '<span class="ai-tag">Suggested</span>' : ''}</div>
+        <div class="opts" role="radiogroup" aria-label="Project">
+          ${projects().map(p => `<button type="button" class="opt ${p.id === d.project_id ? 'on' : ''}" role="radio" aria-checked="${p.id === d.project_id}" onclick="assignProject('${p.id}')"><span class="rd"></span>${projTag(p)}<span>${esc(p.name)}</span></button>`).join('')}
+          <button type="button" class="opt ${!d.project_id ? 'on' : ''}" role="radio" aria-checked="${!d.project_id}" onclick="assignProject('')"><span class="rd"></span><span></span><span>No project</span></button>
+        </div>
       </div>
 
-      <label class="field"><span>Name</span><input class="edit" value="${esc(d.name)}" oninput="ui.draft.name=this.value"></label>
-      <div class="row">
-        <label class="field"><span>Role</span><input class="edit" value="${esc(d.role)}" placeholder="—" oninput="ui.draft.role=this.value"></label>
-        <label class="field"><span>Company</span><input class="edit" value="${esc(d.company)}" placeholder="—" oninput="ui.draft.company=this.value"></label>
-      </div>
-      <label class="field"><span>Summary <span class="ai" id="reviewSummarySource">${d.summary_edited_by_user ? 'Suggested by you' : 'AI · editable'}</span></span><textarea class="edit" rows="2" oninput="ui.draft.summary=this.value;ui.draft.summary_edited_by_user=true;document.getElementById('reviewSummarySource').textContent='Suggested by you'">${esc(d.summary)}</textarea></label>
-      <label class="field"><span>What you talked about (one per line, max 3)</span><textarea class="edit" rows="3" oninput="ui.draft.discussed=this.value.split('\\n').map(s=>s.trim()).filter(Boolean).slice(0,3)">${esc((d.discussed || []).join('\n'))}</textarea></label>
       <div class="row">
         <label class="field" style="flex:1.4"><span>Next step</span><input class="edit" value="${esc(d.next_step)}" oninput="ui.draft.next_step=this.value"></label>
         <label class="field"><span>Due</span><input class="edit" type="date" value="${d.next_step_date || ''}" onchange="ui.draft.next_step_date=this.value||null"></label>
       </div>
-      <div class="label">Follow-up draft <span class="label-actions">${srcBadge(d.source, d.profile_url)}<button class="copy" onclick="copyText(this, ui.draft.follow_up_draft)">Copy</button></span></div>
-      <textarea class="edit" rows="4" oninput="ui.draft.follow_up_draft=this.value">${esc(d.follow_up_draft)}</textarea>
-      <details style="margin-top:12px"><summary class="muted small" style="cursor:pointer">Your original note</summary><p class="small">${esc(d.note_text)}</p></details>
-      <p class="muted small" style="margin:8px 2px 0">Nothing is sent to ${esc((d.name || 'them').split(' ')[0])} automatically.</p>
+
+      <details class="more">
+        <summary>More details</summary>
+        <label class="field"><span>Name</span><input class="edit" value="${esc(d.name)}" oninput="ui.draft.name=this.value"></label>
+        <div class="row">
+          <label class="field"><span>Role</span><input class="edit" value="${esc(d.role)}" placeholder="—" oninput="ui.draft.role=this.value"></label>
+          <label class="field"><span>Company</span><input class="edit" value="${esc(d.company)}" placeholder="—" oninput="ui.draft.company=this.value"></label>
+        </div>
+        <label class="field"><span>What you talked about (one per line)</span><textarea class="edit" rows="3" oninput="ui.draft.discussed=this.value.split('\\n').map(s=>s.trim()).filter(Boolean).slice(0,3)">${esc((d.discussed || []).join('\n'))}</textarea></label>
+        <div class="label">Follow-up message <button class="copy" onclick="copyText(this, ui.draft.follow_up_draft)">Copy</button></div>
+        <textarea class="edit" rows="4" oninput="ui.draft.follow_up_draft=this.value">${esc(d.follow_up_draft)}</textarea>
+      </details>
       <div class="footer"><button class="btn btn-primary btn-block" onclick="saveContact(this)">${editingSaved ? 'Save changes' : 'Save contact'}</button></div>`;
   },
 
@@ -1015,12 +1020,9 @@ const SCREENS = {
     return `
       <div class="success"><div class="check">✓</div>
         <div class="title">Saved</div>
-        <p class="sub">${esc(c.name)} is filed under ${p ? `<b>${projTag(p)} ${esc(p.name)}</b>` : 'your contacts'}${c.next_step ? `, next: ${esc(c.next_step)}${c.next_step_date ? ' (' + fmtDate(c.next_step_date) + ')' : ''}` : ''}.</p></div>
-      <div class="section-title">At ${esc(event(c.event_id)?.name || 'this event')}</div>
-      ${eventContacts(c.event_id).map(c => personRow(c)).join('')}
-      <div class="phase2"><span class="n-logo">N</span>Notion is used to import projects only. Contacts and notes stay in Syncy.</div>
-      <div class="row" style="margin-top:16px">
-        <a class="btn" href="dashboard.html">Dashboard</a>
+        <p class="sub">${esc(c.name)} is filed under ${p ? `<b>${esc(p.name)}</b>` : 'your contacts'}${c.next_step ? `, next: ${esc(c.next_step)}${c.next_step_date ? ' (' + fmtDate(c.next_step_date) + ')' : ''}` : ''}.</p></div>
+      <div class="row" style="margin-top:28px">
+        <button class="btn" onclick="go('today')">Done</button>
         <button class="btn btn-primary" onclick="startScan()">Scan next person</button>
       </div>`;
   },
@@ -1031,17 +1033,19 @@ const SCREENS = {
     const p = proj(c.project_id), ev = event(c.event_id);
     return `
       <div class="flowbar"><button class="icon-btn" aria-label="Back" onclick="go(ui.tab)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><span class="step">${ev ? esc(ev.name) : ''}</span><span class="flow-actions"><button class="btn btn-sm" onclick="editContact()">Edit</button><button class="btn btn-sm" style="color:var(--danger)" onclick="deleteCurrentContact()">Delete</button></span></div>
-      <div class="who">${avatar(c.name, 54)}<div style="flex:1"><div class="n">${esc(c.name)}</div><div class="r">${esc([c.role, c.company].filter(Boolean).join(' · '))}</div></div>${srcBadge(c.source, c.profile_url)}</div>
-      <div class="linkchip" style="margin-top:12px">${srcBadge(c.source, c.profile_url)}<code>${esc(c.profile_url)}</code></div>
-      <div class="match"><div class="muted small">Project</div>
-        <div style="font-weight:700">${p ? projTag(p) + ' ' + esc(p.name) : 'No project'}</div>
-        ${c.match_reason ? `<div class="reason">${esc(c.match_reason)}</div>` : ''}</div>
-      <div class="label">Summary</div><div>${esc(c.summary)}</div>
-      ${c.discussed?.length ? `<div class="label">What you talked about</div><div class="card"><ul class="bul">${c.discussed.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
-      <div class="label">Next step</div>
-      <div class="nextstep"><div style="flex:1"><b>${esc(c.next_step || '—')}</b>${c.next_step_date ? ' · ' + fmtDate(c.next_step_date) : ''}</div>${c.next_step || c.stage === 'to_follow_up' ? `<button class="btn btn-sm btn-done" onclick="completeNextStep()">✓ Done</button>` : ''}</div>
-      <div class="label">Stage</div><div><span class="pill ${c.stage === 'won' ? 'ok' : 'grey'}">${STAGE_LABEL[c.stage]}</span></div>
-      ${c.follow_up_draft ? `<div class="label">Follow-up draft <span class="label-actions">${srcBadge(c.source, c.profile_url)}<button class="copy" onclick="copyText(this, db.get('contacts', ui.contactId).follow_up_draft)">Copy</button></span></div><div class="card small">${esc(c.follow_up_draft)}</div>` : ''}`;
+      <div class="who">${avatar(c.name, 56)}<div style="flex:1;min-width:0"><div class="n">${esc(c.name)}</div><div class="r">${esc([c.role, c.company].filter(Boolean).join(' · '))}</div>
+        <div class="r">${p ? `${projTag(p)}${esc(p.name.split(':')[0])} · ` : ''}${srcBadge(c.source, c.profile_url)}${STAGE_LABEL[c.stage]}</div></div></div>
+      ${c.next_step ? `<div class="step-card">
+        <span class="due ${isOverdue(c) ? 'over' : ''}">${isOverdue(c) ? 'Overdue since ' : 'Next step · '}${c.next_step_date ? fmtDate(c.next_step_date) : 'no date'}</span>
+        <b>${esc(c.next_step)}</b>
+        <div class="row">${c.follow_up_draft ? `<button class="btn btn-primary" onclick="copyText(this, db.get('contacts', ui.contactId).follow_up_draft)">Copy follow-up message</button>` : ''}<button class="btn" style="flex:0 0 auto" onclick="completeNextStep()">Done</button></div>
+      </div>` : c.stage === 'to_follow_up' ? `<div class="step-card"><span class="due">No next step yet</span><div class="row"><button class="btn" onclick="completeNextStep()">Mark as followed up</button></div></div>` : ''}
+      <div class="label">Summary</div><div class="summary-text">${esc(c.summary)}</div>
+      <div class="kv"><div><span class="k">Met at</span><span>${ev ? esc(ev.name) + ' · ' + fmtDate(ev.starts_on) : '—'}</span></div></div>
+      ${c.discussed?.length || c.needs ? `<details class="more"><summary>More details</summary>
+        ${c.discussed?.length ? `<div class="label">What you talked about</div><ul class="bul">${c.discussed.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        ${c.needs ? `<div class="label">What they need</div><div class="small">${esc(c.needs)}</div>` : ''}
+      </details>` : ''}`;
   },
 };
 
@@ -1073,17 +1077,17 @@ function eventPicker() {
       <button type="button" class="ev-select" aria-pressed="${ui.pickId === e.id}" onclick="ui.pickId='${e.id}';ui.eventForm=null;render()"><span class="radio"></span>
       <span class="meta"><b>${esc(e.name)}${e.starts_on === db.TODAY ? '<span class="today">Today</span>' : ''}</b>
       <span class="muted small">${esc(e.location || '')}${e.location ? ' · ' : ''}${fmtDate(e.starts_on)} · ${counts[e.id] || 0} people</span>
-      ${e.url ? `<span class="ev-link">${esc(urlHost(e.url))} ↗</span>` : ''}</span></button>
+</span></button>
       <button type="button" class="ev-del" aria-label="Remove ${esc(e.name)} from the event picker" title="Removes the event from this list only — it stays in your dashboard with all its contacts" onclick="ui.evConfirm='${e.id}';render()">✕</button></div>
       ${ui.evConfirm === e.id ? `<div class="new-event" style="border-style:solid">
         <b>Remove “${esc(e.name)}” from this list?</b>
         <p class="muted small" style="margin:6px 0 10px">This only removes the event from this overview. The event and its contacts with notes stay in your <a class="linkbtn" href="dashboard.html">dashboard</a>.</p>
         <div class="row"><button class="btn btn-sm" onclick="ui.evConfirm=null;render()">Cancel</button><button class="btn btn-sm btn-primary" onclick="hideEvent('${e.id}')">Remove from list</button></div>
       </div>` : ''}
-      ${ui.pickId === e.id && !ui.eventForm ? `<button class="ev-edit" onclick="openEventForm('${e.id}')">✎ Edit event details</button>` : ''}`).join('')}
+      ${ui.pickId === e.id && !ui.eventForm ? `<button class="ev-edit" onclick="openEventForm('${e.id}')">Edit event details</button>` : ''}`).join('')}
     ${ui.eventForm === 'new' ? eventFormHtml(null)
-      : `<button class="btn btn-block" style="margin-bottom:8px" onclick="openEventForm('new')">＋ Create a new event</button>`}
-    <div class="stick-bottom"><button class="btn btn-primary btn-block" ${ui.pickId && !ui.eventForm ? '' : 'disabled'} onclick="enterEvent()">Enter event →</button></div>`;
+      : `<button class="btn btn-block" style="margin-bottom:8px" onclick="openEventForm('new')">Create a new event</button>`}
+    <div class="stick-bottom"><button class="btn btn-primary btn-block" ${ui.pickId && !ui.eventForm ? '' : 'disabled'} onclick="enterEvent()">Enter event</button></div>`;
 }
 
 function eventHome() {
@@ -1091,32 +1095,32 @@ function eventHome() {
   const list = eventContacts(ev.id);
   const pending = list.filter(c => c.status === 'captured').length;
   return `
-    <div class="top"><div class="brand"><span class="logo"></span>Syncy</div><span style="display:flex;gap:8px"><a class="icon-btn" href="dashboard.html" title="Dashboard" style="text-decoration:none">▦</a>${gearBtn()}</span></div>
-    <div class="event"><span class="dot"></span><div style="min-width:0">You're at <b>${esc(ev.name)}</b><br><small>${esc(ev.location || '')}${ev.location ? ' · ' : ''}${fmtDate(ev.starts_on)}</small>
-      ${ev.url && !ui.editUrl
-        ? `<div class="ev-url"><a href="${esc(ev.url)}" target="_blank" rel="noopener noreferrer">${esc(urlHost(ev.url))} ↗</a><button onclick="ui.editUrl=true;render()">Edit</button></div>`
-        : ui.editUrl ? '' : `<div class="ev-url"><button onclick="ui.editUrl=true;render();document.getElementById('evUrlEdit').focus()">＋ Add event link</button></div>`}</div>
-      <button class="leave" onclick="leaveEvent()">Leave</button></div>
+    <div class="top"><div class="brand"><span class="logo"></span>Syncy</div><span style="display:flex;gap:8px"><a class="icon-btn" href="dashboard.html" title="Dashboard" aria-label="Dashboard" style="text-decoration:none">${ICONS.dash}</a>${gearBtn()}</span></div>
+    <div class="event">
+      <div class="event-head"><div style="min-width:0"><span class="now"><span class="dot"></span>You're here now</span>
+        <div class="ev-name">${esc(ev.name)}</div>
+        <small>${esc(ev.location || '')}${ev.location ? ' · ' : ''}${fmtDate(ev.starts_on)}</small></div>
+        <button class="leave" onclick="leaveEvent()">Leave</button></div>
+      <div class="stats">
+        <div class="stat"><b>${list.length}</b><span>people met</span></div>
+        <div class="stat"><b>${pending}</b><span>need a note</span></div>
+        <div class="stat"><b>${list.filter(c => c.project_id).length}</b><span>on a project</span></div>
+      </div></div>
     ${ui.editUrl ? `<div class="card" style="margin-top:8px">
         <label class="field" style="margin-top:0"><span>Event link</span><input class="edit" id="evUrlEdit" type="url" inputmode="url" value="${esc(ev.url || '')}" placeholder="e.g. meetup.com/…" onkeydown="if(event.key==='Enter')saveEventUrl()"></label>
         <div class="url-error" id="evUrlErr"></div>
         <div class="row" style="margin-top:10px"><button class="btn btn-sm" onclick="ui.editUrl=false;render()">Cancel</button>${ev.url ? '<button class="btn btn-sm" onclick="saveEventUrl(true)">Remove</button>' : ''}<button class="btn btn-sm btn-primary" onclick="saveEventUrl()">Save link</button></div>
       </div>` : ''}
-    <div class="stats">
-      <div class="stat"><b>${list.length}</b><span>people scanned here</span></div>
-      <div class="stat"><b>${pending}</b><span>still need a note</span></div>
-      <div class="stat"><b>${list.filter(c => c.project_id).length}</b><span>linked to your projects</span></div>
-    </div>
-    <button class="scan-cta" onclick="startScan()">${ICONS.qr}<span><b>Scan someone's QR</b><small>LinkedIn · Xing · any profile link</small></span></button>
-    <div class="section-title">People at this event</div>
-    ${list.length ? list.map(c => personRow(c)).join('') : '<div class="empty">Nobody yet. Scan the first QR code.</div>'}`;
+    <div class="section-title">People you met here <span class="n">${list.length}</span></div>
+    ${list.length ? list.map(c => personRow(c)).join('') : '<div class="empty">Nobody yet. Scan the first QR code.</div>'}
+    <div class="scan-dock"><button class="scan-cta" onclick="startScan()">${ICONS.qr}<span>Scan a QR code</span></button></div>`;
 }
 
 // ---------- after-render hooks ----------
 function procSteps(c) {
   return ['Summarising your note',
-    c.project_set_by === 'user' ? 'Keeping the project you picked' : `Comparing with your ${projects().length} projects`,
-    'Drafting a follow-up'];
+    c.project_set_by === 'user' ? 'Keeping the project you picked' : 'Matching it to your projects',
+    'Writing a follow-up'];
 }
 // Live mode: real progress is unknown, so pace the checklist on a clock and
 // keep the last step spinning until the Edge Function comes back.
@@ -1721,8 +1725,9 @@ async function importNotionProjects() {
 
 function copyText(btn, text) {
   navigator.clipboard?.writeText(text || '').catch(() => {});
+  const label = btn.dataset.label || (btn.dataset.label = btn.textContent);
   btn.textContent = 'Copied ✓';
-  setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+  setTimeout(() => { btn.textContent = label; }, 1500);
 }
 
 window.addEventListener('db-change', () => { if (!['note', 'processing', 'review'].includes(ui.screen)) render(); });
