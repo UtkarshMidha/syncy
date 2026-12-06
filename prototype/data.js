@@ -368,11 +368,16 @@
       channel?.postMessage('changed');
       return this.get('contacts', contactId);
     },
-    // LLM reads the OCR text of a business card into fields. Throws when offline/demo or the function fails; callers fall back to parseCardText.
-    async extractCard(ocrText) {
-      if (!live) throw new Error('Demo mode');
-      const { data, error } = await client.functions.invoke('process-note', { body: { action: 'extract_card', ocr_text: ocrText } });
-      if (error || !data?.card) throw new Error(error?.message || 'No card data returned');
+    // A vision LLM reads a business card photo (JPEG data URL) into contact fields.
+    async extractCard(image) {
+      if (!live) throw new Error('Card scanning needs a signed-in account (it uses the AI service).');
+      const { data, error } = await client.functions.invoke('process-note', { body: { action: 'extract_card', image } });
+      if (error) {
+        let message = error.message;
+        try { message = (await error.context.json()).error || message; } catch { /* keep the SDK message */ }
+        throw new Error(message);
+      }
+      if (!data?.card) throw new Error('No card data returned');
       const c = data.card;
       return window.cardResult({ name: c.name, role: c.role, company: c.company, email: c.email, phone: c.phone, web: c.website }, 'card_scan');
     },
@@ -471,17 +476,6 @@
       company: pick(/^ORG[^:\n]*:(.+)$/im)?.split(';')[0], role: pick(/^TITLE[^:\n]*:(.+)$/im),
     }, 'qr_vcard');
   }
-
-  // OCR text from a photographed business card -> name (first plain capitalised line), email, phone, website.
-  window.parseCardText = function (text) {
-    const email = text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)?.[0];
-    const rest = text.replace(email || '', '');
-    const phone = rest.match(/\+?\d[\d\s().\/-]{6,}\d/)?.[0].trim();
-    const web = rest.match(/\b(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z]{2,})+(?:\/\S*)?/i)?.[0];
-    const name = text.split(/\r?\n/).map(l => l.replace(/^(?:Dr|Prof)\.?\s+/i, '').trim())
-      .find(l => /^\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'.-]+){1,3}$/u.test(l));
-    return window.cardResult({ name, email, phone, web }, 'card_scan');
-  };
 
   // Anything a camera or NFC tag can hand us: vCard/MECARD text or a profile link. Null if neither.
   window.parseScan = function (raw) {

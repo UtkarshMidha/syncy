@@ -60,11 +60,11 @@ async function transcribeAudio(audio: Blob, filename: string, debugId: string) {
   return { text, cost: result.usage?.cost, durationMs: Date.now() - started };
 }
 
-async function llm(prompt: string, input: unknown, debugId: string, step: string) {
+async function llm(prompt: string, input: unknown, debugId: string, step: string, image?: string) {
   const base = resolveBase('LLM_BASE_URL');
   const apiKey = resolveKey('LLM_API_KEY', base);
   // Groq's gpt-oss by default; legacy model secrets only apply on the OpenRouter path.
-  const model = envAny('LLM_MODEL', 'GROQ_LLM_MODEL') || (legacyOpenRouter(base) ? envAny('OPENROUTER_MODEL') : 'openai/gpt-oss-120b');
+  const model = image ? envAny('GROQ_VISION_MODEL') || 'meta-llama/llama-4-scout-17b-16e-instruct' : envAny('LLM_MODEL', 'GROQ_LLM_MODEL') || (legacyOpenRouter(base) ? envAny('OPENROUTER_MODEL') : 'openai/gpt-oss-120b');
   if (!model) throw new Error('Missing Edge Function secret: OPENROUTER_MODEL (needed only on the OpenRouter path).');
   const groq = base.includes('groq');
   // gpt-oss spends reasoning tokens from the same budget as the answer: too small and content comes back empty (finish_reason "length").
@@ -76,7 +76,7 @@ async function llm(prompt: string, input: unknown, debugId: string, step: string
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', ...(groq ? {} : { 'X-Title': 'Syncy' }) },
       body: JSON.stringify({
         model,
-        messages: [{ role: 'system', content: prompt }, { role: 'user', content: JSON.stringify(input) }],
+        messages: [{ role: 'system', content: prompt }, { role: 'user', content: image ? [{ type: 'text', text: JSON.stringify(input) }, { type: 'image_url', image_url: { url: image } }] : JSON.stringify(input) }],
         response_format: { type: 'json_object' },
         temperature: 0.2,
         ...budget,
@@ -112,7 +112,7 @@ Deno.serve(async req => {
   let contactId: string;
   let action = 'process';
   let audioFile: File | null = null;
-  let ocrText = '';
+  let cardImage = '';
   let admin: ReturnType<typeof createClient>;
   try {
     const url = required('SUPABASE_URL');
@@ -132,7 +132,7 @@ Deno.serve(async req => {
     } else {
       body = await req.json();
       if (typeof body.action === 'string') action = body.action;
-      if (typeof body.ocr_text === 'string') ocrText = body.ocr_text.trim();
+      if (typeof body.image === 'string') cardImage = body.image;
     }
     debugId = typeof body.debug_id === 'string' && /^[0-9a-f-]{36}$/i.test(body.debug_id) ? body.debug_id : 'missing';
     trace('request_authenticated');
@@ -158,10 +158,10 @@ Deno.serve(async req => {
     }
   }
   if (action === 'extract_card') {
-    const text = ocrText;
-    if (!text || text.length > 4000) return json({ error: 'Card text is missing or too long.' }, 400);
+    // Photo arrives as a data URL, already downscaled by the client; Groq caps base64 images at 4 MB.
+    if (!/^data:image\/(jpeg|png|webp);base64,/.test(cardImage) || cardImage.length > 4_000_000) return json({ error: 'Send the card as a JPEG, PNG or WebP photo under 4 MB.' }, 400);
     try {
-      const card = await llm(CARD_PROMPT, { ocr_text: text }, debugId, 'card');
+      const card = await llm(CARD_PROMPT, { task: 'Read this business card.' }, debugId, 'card', cardImage);
       const str = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 200) : '');
       return json({ card: Object.fromEntries(['name', 'role', 'company', 'email', 'phone', 'website'].map(k => [k, str(card[k])])) });
     } catch (error) {

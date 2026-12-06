@@ -1258,20 +1258,17 @@ async function readNfc() {
     toast('Hold the tag or card against the back of your phone…');
   } catch (error) { ui.nfc = null; toast(`NFC unavailable: ${error.message}`, { type: 'error' }); }
 }
-// Business card photo -> text via Tesseract.js (loaded on first use, ~10 MB with language data) -> contact.
+// Business card photo -> vision LLM (edge function) -> contact. The photo is shrunk to 1600px JPEG first (phone photos are 5 MB+).
 async function scanCard(input) {
   const file = input.files[0];
   if (!file) return;
   toast('Reading card…');
   try {
-    if (!window.Tesseract) await new Promise((ok, fail) => {
-      const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; s.onload = ok; s.onerror = () => fail(new Error('Card reader failed to load. Check your connection.'));
-      document.head.append(s);
-    });
-    const { data } = await Tesseract.recognize(file, 'eng+deu');
-    // The LLM splits name/role/company/email/phone far better than regex; regex only covers demo mode or an AI outage.
-    const parsed = await db.extractCard(data.text).catch(() => null) || parseCardText(data.text);
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(bitmap.width * scale), height: Math.round(bitmap.height * scale) });
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const parsed = await db.extractCard(canvas.toDataURL('image/jpeg', 0.85));
     if (!parsed) throw new Error('Could not read a name, email or phone number. Try a flatter, brighter photo.');
     scanned(parsed);
   } catch (error) { toast(error.message, { type: 'error' }); } finally { input.value = ''; }
