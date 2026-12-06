@@ -370,6 +370,13 @@
       channel?.postMessage('changed');
       return this.get('contacts', contactId);
     },
+    // Blinq pages hold the person's name, role, company and email; the edge function reads them (browsers can't). Throws on failure.
+    async fetchProfile(url) {
+      if (!live) throw new Error('Demo mode');
+      const { data, error } = await client.functions.invoke('process-note', { body: { action: 'fetch_profile', url } });
+      if (error || !data?.profile) throw new Error(error?.message || 'No profile data');
+      return data.profile;
+    },
     // A vision LLM reads a business card photo (JPEG data URL) into contact fields.
     async extractCard(image) {
       if (!live) throw new Error('Card scanning needs a signed-in account (it uses the AI service).');
@@ -422,14 +429,15 @@
     'blinq.me': ['qr_blinq', /^\/([^/]+)/], 'instagram.com': ['qr_instagram', /^\/([^/]+)/],
     'x.com': ['qr_x', /^\/([^/]+)/], 'twitter.com': ['qr_x', /^\/([^/]+)/],
     'github.com': ['qr_github', /^\/([^/]+)/], 't.me': ['qr_telegram', /^\/([^/]+)/],
-    'wa.me': ['qr_whatsapp', /^\/\+?(\d+)/], 'api.whatsapp.com': ['qr_whatsapp', /^\/send/],
+    'wa.me': ['qr_whatsapp', /^\/(?:qr\/\w+|\+?(\d+))/], 'api.whatsapp.com': ['qr_whatsapp', /^\/(?:send|qr\/\w+)/],
   };
 
   // What the scan step stores: profile URL, slug, and a display name from the slug.
   window.parseProfile = function (raw) {
     let parsed;
     try { parsed = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); } catch { return { profile_url: '', profile_slug: '', source: 'qr_other', name: null }; }
-    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    // s.blinq.me is the short link inside Blinq QR codes; it redirects to blinq.me, so both dedupe to one card.
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '').replace(/^s\.blinq\.me$/, 'blinq.me');
     let url = `https://${host}${parsed.pathname.replace(/\/+$/, '')}`;
     let source = 'qr_other', slug = parsed.pathname.split('/').filter(Boolean).pop() || '', phone;
     const [src, re] = PLATFORMS[host] || [];
@@ -438,8 +446,11 @@
       source = src;
       if (src === 'qr_whatsapp') {
         // wa.me/<number> and api.whatsapp.com/send?phone=<number> are the same person: one canonical key.
-        const digits = (m[1] || parsed.searchParams.get('phone') || '').replace(/\D/g, '');
-        if (digits) { phone = `+${digits}`; slug = digits; url = `https://wa.me/${digits}`; }
+        // The profile QR (wa.me/qr/<code>) is an opaque code: WhatsApp only reveals the name and number inside its app.
+        const code = parsed.pathname.match(/^\/qr\/(\w+)/i)?.[1];
+        const digits = code ? '' : (m[1] || parsed.searchParams.get('phone') || '').replace(/\D/g, '');
+        if (code) { slug = code; url = `https://wa.me/qr/${code}`; }
+        else if (digits) { phone = `+${digits}`; slug = digits; url = `https://wa.me/${digits}`; }
       } else slug = m[1];
     }
     let decoded = slug;
@@ -448,7 +459,8 @@
       .filter(part => part && !/\d/.test(part) && part.toLowerCase() !== 'demo')
       .map(part => part[0].toUpperCase() + part.slice(1).toLowerCase())
       .join(' ');
-    const out = { profile_url: url, profile_slug: slug, source, name: name || null };
+    // Blinq QR codes carry the first name as ?n= (the path is a random id); used when the page can't be fetched.
+    const out = { profile_url: url, profile_slug: slug, source, name: name || (source === 'qr_blinq' && parsed.searchParams.get('n')) || null };
     if (phone) out.phone = phone;
     return out;
   };

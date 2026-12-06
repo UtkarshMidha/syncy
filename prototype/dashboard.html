@@ -542,8 +542,8 @@ function renderRows() {
   document.getElementById('rows').innerHTML = list.length ? list.map(c => {
     const p = proj(c.project_id), s = stage(c.stage), e = event(c.event_id);
     const who = [c.role, c.company].filter(Boolean).join(' · ');
-    return `<div class="row ${state.openId === c.id ? 'open' : ''}" data-contact-id="${esc(c.id)}" role="row" tabindex="0" aria-label="Open contact details for ${esc(c.name || c.profile_slug)}" onclick="openDrawer('${c.id}')" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openDrawer('${c.id}')}">
-      <div class="person">${avatar(c.name)}<div style="min-width:0"><div class="pname">${esc(c.name || c.profile_slug)} ${srcBadge(c.source, c.profile_url)}</div><div class="prole">${esc(who)}</div></div></div>
+    return `<div class="row ${state.openId === c.id ? 'open' : ''}" data-contact-id="${esc(c.id)}" role="row" tabindex="0" aria-label="Open contact details for ${esc(c.name || c.phone || (c.source === 'qr_whatsapp' ? 'WhatsApp contact' : c.profile_slug))}" onclick="openDrawer('${c.id}')" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openDrawer('${c.id}')}">
+      <div class="person">${avatar(c.name)}<div style="min-width:0"><div class="pname">${esc(c.name || c.phone || (c.source === 'qr_whatsapp' ? 'WhatsApp contact' : c.profile_slug))} ${srcBadge(c.source, c.profile_url)}</div><div class="prole">${esc(who)}</div></div></div>
       <div class="summary">${needsNote(c) ? '<span class="pill need-note">Needs a note</span>' : esc(c.summary)}</div>
       <div class="proj-cell">${p ? `<span class="proj" title="${esc(p.name)}">${projTag(p)}<span>${esc(p.name.split(':')[0])}</span></span>` : '<span class="proj muted"><span>No project</span></span>'}</div>
       <div class="next">${esc(c.next_step || '—')}${dueLabel(c)}</div>

@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.118.0';
 import { CARD_PROMPT, MATCH_PROMPT, SUMMARY_PROMPT } from './prompts.ts';
+import { parseBlinq } from './blinq.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -64,7 +65,7 @@ async function llm(prompt: string, input: unknown, debugId: string, step: string
   const base = resolveBase('LLM_BASE_URL');
   const apiKey = resolveKey('LLM_API_KEY', base);
   // Groq's gpt-oss by default; legacy model secrets only apply on the OpenRouter path.
-  const model = image ? envAny('GROQ_VISION_MODEL') || 'meta-llama/llama-4-scout-17b-16e-instruct' : envAny('LLM_MODEL', 'GROQ_LLM_MODEL') || (legacyOpenRouter(base) ? envAny('OPENROUTER_MODEL') : 'openai/gpt-oss-120b');
+  const model = image ? envAny('GROQ_VISION_MODEL') || 'qwen/qwen3.8-27b' : envAny('LLM_MODEL', 'GROQ_LLM_MODEL') || (legacyOpenRouter(base) ? envAny('OPENROUTER_MODEL') : 'openai/gpt-oss-120b');
   if (!model) throw new Error('Missing Edge Function secret: OPENROUTER_MODEL (needed only on the OpenRouter path).');
   const groq = base.includes('groq');
   // gpt-oss spends reasoning tokens from the same budget as the answer: too small and content comes back empty (finish_reason "length").
@@ -113,6 +114,7 @@ Deno.serve(async req => {
   let action = 'process';
   let audioFile: File | null = null;
   let cardImage = '';
+  let profileUrl = '';
   let admin: ReturnType<typeof createClient>;
   try {
     const url = required('SUPABASE_URL');
@@ -133,6 +135,7 @@ Deno.serve(async req => {
       body = await req.json();
       if (typeof body.action === 'string') action = body.action;
       if (typeof body.image === 'string') cardImage = body.image;
+      if (typeof body.url === 'string') profileUrl = body.url;
     }
     debugId = typeof body.debug_id === 'string' && /^[0-9a-f-]{36}$/i.test(body.debug_id) ? body.debug_id : 'missing';
     trace('request_authenticated');
@@ -155,6 +158,21 @@ Deno.serve(async req => {
       const message = error instanceof Error ? error.message : 'Transcription failed.';
       console.error(JSON.stringify({ tag: 'VOICE-DEBUG', debug_id: debugId, stage: 'transcription_failed', message }));
       return json({ error: message }, 500);
+    }
+  }
+  if (action === 'fetch_profile') {
+    // Server-side because browsers can't read other sites. Fixed host allowlist (no arbitrary URL fetching).
+    let target: URL;
+    try { target = new URL(profileUrl); } catch { return json({ error: 'Invalid profile link.' }, 400); }
+    if (!['blinq.me', 's.blinq.me'].includes(target.hostname)) return json({ error: 'Profile fetching is only supported for Blinq.' }, 400);
+    try {
+      const page = await fetch(target, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Syncy)' }, signal: AbortSignal.timeout(8000) });
+      if (!page.ok || new URL(page.url).hostname !== 'blinq.me') return json({ error: `Blinq returned ${page.status}.` }, 502);
+      const profile = parseBlinq((await page.text()).slice(0, 1_500_000));
+      if (!profile.name && !profile.email) return json({ error: 'No profile data found on that Blinq page.' }, 422);
+      return json({ profile });
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : 'Could not load the profile.' }, 502);
     }
   }
   if (action === 'extract_card') {
