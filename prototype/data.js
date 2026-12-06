@@ -328,8 +328,10 @@
     },
     // Mirrors the unique index contacts_once_per_event.
     findContact(eventId, profileUrl) {
-      const canonical = window.parseProfile(profileUrl).profile_url;
-      const r = data.contacts.find(c => c.event_id === eventId && window.parseProfile(c.profile_url).profile_url === canonical);
+      // Card/vCard keys (synthetic or #person) are compared as stored; plain profile links are canonicalised.
+      const canon = u => (/^https?://[^#]*$/.test(u) ? window.parseProfile(u).profile_url : u);
+      const canonical = canon(profileUrl);
+      const r = data.contacts.find(c => c.event_id === eventId && canon(c.profile_url) === canonical);
       return r ? clone(r) : null;
     },
     async transcribeAudio(blob, debugId) {
@@ -455,8 +457,10 @@
   window.cardResult = function ({ name, email, phone, company, role, web }, source) {
     const key = email || phone || name;
     if (!key) return null;
+    // One row per person per event (unique index on profile_url): a shared company site gets a #person suffix so colleagues don't collide.
+    const id = encodeURIComponent(key.toLowerCase());
     const url = web && window.normalizeUrl(web);
-    const out = { profile_url: url || `${source}:${encodeURIComponent(key.toLowerCase())}`, profile_slug: key, source, name: name || null };
+    const out = { profile_url: url ? `${url.replace(/#.*$/, '')}#${id}` : `${source}:${id}`, profile_slug: key, source, name: name || null };
     for (const [k, v] of Object.entries({ email, phone, company, role })) if (v) out[k] = v;
     return out;
   };
