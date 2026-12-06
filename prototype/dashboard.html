@@ -416,7 +416,7 @@ function srcBadge(s, url) {
   const [cls, label, title] = SOURCES[s] || SOURCES.qr_other;
   const href = /^https?:/i.test(url || '') && normalizeUrl(url);
   if (!href) return `<span class="${cls}" title="${title}">${label}</span>`;
-  return `<a class="${cls}" style="text-decoration:none" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="Open ${title}" onclick="event.stopPropagation()">${label}</a>`;
+  return `<a class="${cls}" style="text-decoration:none" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="Open ${title}" onclick="event.stopPropagation()">${label} ↗</a>`;
 }
 function initials2(n) { return (String(n || '?').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2) || '?').toUpperCase(); }
 function projColor(p) { let h = 0; for (const c of p?.name || '?') h = (h * 31 + c.charCodeAt(0)) >>> 0; return PROJECT_COLORS[h % PROJECT_COLORS.length]; }

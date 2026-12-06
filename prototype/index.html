@@ -637,7 +637,7 @@ function srcBadge(source, url) {
   const [cls, label, title] = SOURCES[source] || SOURCES.qr_other;
   const href = /^https?:/i.test(url || '') && normalizeUrl(url);
   if (!href) return `<span class="${cls}">${label}</span>`;
-  return `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="Open ${title}" onclick="event.stopPropagation()">${label}</a>`;
+  return `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="Open ${title}" onclick="event.stopPropagation()">${label} ↗</a>`;
 }
 function initials2(name) { return (String(name || '?').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2) || '?').toUpperCase(); }
 function projColor(p) { let h = 0; for (const c of p?.name || '?') h = (h * 31 + c.charCodeAt(0)) >>> 0; return PROJECT_COLORS[h % PROJECT_COLORS.length]; }
@@ -1054,7 +1054,7 @@ const SCREENS = {
     const p = proj(c.project_id), ev = event(c.event_id);
     return `
       <div class="flowbar"><button class="icon-btn" aria-label="Back" onclick="go(ui.tab)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><span class="step">${ev ? esc(ev.name) : ''}</span><span class="flow-actions"><button class="btn btn-sm" onclick="editContact()">Edit</button><button class="btn btn-sm" style="color:var(--danger)" onclick="deleteCurrentContact()">Delete</button></span></div>
-      <div class="who">${avatar(c.name, 56)}<div style="flex:1;min-width:0"><div class="n">${esc(personLabel(c))}</div><div class="r">${esc([c.role, c.company].filter(Boolean).join(' · '))}</div>
+      <div class="who"><span role="button" tabindex="0" aria-label="Open contact info" style="cursor:pointer" onclick="openInfoSheet()">${avatar(c.name, 56)}</span><div style="flex:1;min-width:0"><div class="n" role="button" tabindex="0" style="cursor:pointer" onclick="openInfoSheet()" onkeydown="if(event.key==='Enter')openInfoSheet()">${esc(personLabel(c))} <span class="muted" aria-hidden="true">›</span></div><div class="r">${esc([c.role, c.company].filter(Boolean).join(' · '))}</div>
         ${profileLink(c)}
         ${c.address ? `<div class="r">${esc(c.address)}</div>` : ''}${c.extra_info ? `<div class="r" style="white-space:pre-line">${esc(c.extra_info)}</div>` : ''}
         ${c.email || c.phone ? `<div class="r">${[c.email && `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`, c.phone && `<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>`].filter(Boolean).join(' · ')}</div>` : ''}
@@ -1658,6 +1658,48 @@ function editName() {
   document.getElementById('nameIn').focus();
 }
 function commitName() { if (!document.getElementById("nameIn")) return; ui.draft.name = ui.draft.name?.trim() || null; render(); }
+// Tap a contact's name: every saved detail in one sheet, all editable, so people can enrich the contact.
+function openInfoSheet() {
+  const c = db.get('contacts', ui.contactId);
+  if (!c) return;
+  const input = (k, label, type = 'text') => `<label class="field"><span>${label}</span><input class="edit" type="${type}" data-k="${k}" value="${esc(c[k])}" placeholder="—"></label>`;
+  const area = (k, label, rows) => `<label class="field"><span>${label}</span><textarea class="edit" rows="${rows}" data-k="${k}" placeholder="—">${esc(c[k])}</textarea></label>`;
+  const wrap = document.createElement('div');
+  wrap.className = 'sheet-wrap';
+  wrap.innerHTML = `<div class="sheet-scrim"></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="Contact info" style="max-height:90%;overflow-y:auto">
+      <div class="grab"></div><h3>${esc(personLabel(c))}</h3>
+      ${profileLink(c)}
+      ${input('name', 'Name')}
+      <div class="row">${input('role', 'Role')}${input('company', 'Company')}</div>
+      <div class="row">${input('email', 'Email', 'email')}${input('phone', 'Phone', 'tel')}</div>
+      ${input('address', 'Address')}
+      ${area('extra_info', 'Additional info (other numbers, handles…)', 2)}
+      ${area('user_notes', 'Your notes', 3)}
+      <div class="kv"><div><span class="k">Captured via</span><span>${esc(SOURCE_LABEL[c.source] || '—')}</span></div><div><span class="k">Scanned</span><span>${c.scanned_at ? fmtDate(c.scanned_at.slice(0, 10)) : '—'}</span></div></div>
+      <button class="btn btn-primary btn-block" data-act="save">Save</button>
+      <button class="btn btn-block" data-act="close">Close</button>
+    </div>`;
+  document.querySelector('.workspace').appendChild(wrap);
+  const close = () => {
+    document.removeEventListener('keydown', onKey, true);
+    wrap.classList.remove('open');
+    setTimeout(() => wrap.remove(), 450);
+  };
+  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  wrap.querySelector('.sheet-scrim').addEventListener('click', close);
+  wrap.querySelector('[data-act="close"]').addEventListener('click', close);
+  wrap.querySelector('[data-act="save"]').addEventListener('click', async () => {
+    const patch = {};
+    wrap.querySelectorAll('[data-k]').forEach(el => { patch[el.dataset.k] = el.value.trim() || null; });
+    db.update('contacts', c.id, patch);
+    close(); render();
+    if (db.live) { try { await db.flush('contacts', c.id); } catch (error) { toast(`Could not save: ${error.message || error}`, { type: 'error' }); return; } }
+    toast('Contact updated', { type: 'success' });
+  });
+  requestAnimationFrame(() => requestAnimationFrame(() => wrap.classList.add('open')));
+}
 function openContact(id) {
   const c = db.get('contacts', id);
   if (c.status === 'captured') { openNote(id); return; }
