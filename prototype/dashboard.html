@@ -546,9 +546,9 @@ function renderRows() {
       <div class="person">${avatar(c.name)}<div style="min-width:0"><div class="pname">${esc(c.name || c.phone || (c.source === 'qr_whatsapp' ? 'WhatsApp contact' : c.profile_slug))} ${srcBadge(c.source, c.profile_url)}</div><div class="prole">${esc(who)}</div></div></div>
       <div class="summary">${needsNote(c) ? '<span class="pill need-note">Needs a note</span>' : esc(c.summary)}</div>
       <div class="proj-cell">${p ? `<span class="proj" title="${esc(p.name)}">${projTag(p)}<span>${esc(p.name.split(':')[0])}</span></span>` : '<span class="proj muted"><span>No project</span></span>'}</div>
-      <div class="next">${esc(c.next_step || '—')}${dueLabel(c)}</div>
+      <div class="next${c.next_step ? '' : ' none'}">${esc(c.next_step || '—')}${dueLabel(c)}</div>
       <div class="stage-cell"><span class="stg st-${s.id}">${s.label}</span></div>
-      <div class="met"><b>${esc(e?.name || 'No event')}</b>${e ? fmt(e.starts_on) : ''}</div>
+      <div class="met"><b>${esc(e?.name || 'No event')}</b>${e ? `<span>${fmt(e.starts_on)}</span>` : ''}</div>
     </div>`;
   }).join('') : `<div class="empty">No contacts match these filters. <button class="clear" onclick="clearFilters()">Clear filters</button></div>`;
 }

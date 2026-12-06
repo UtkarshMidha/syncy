@@ -443,6 +443,21 @@ details.card > summary { min-height: 44px; display: flex; align-items: center; }
 const ACTIVE_KEY = 'syncy-active-event';
 
 // ---------- toast + action sheet (replace alert()/confirm()) ----------
+// A sheet owns one history entry while open, so the phone's Back button closes the sheet and nothing else.
+// release() resolves once the browser has finished going back, so callers can navigate right after without racing it.
+let sheetClose = null;
+const skipPop = [];
+function trackSheet(close) {
+  history.pushState({ syncy: true, sheet: true }, '', location.href);
+  sheetClose = close;
+  return () => new Promise(done => {
+    if (sheetClose !== close) return done();
+    sheetClose = null;
+    skipPop.push(done);
+    history.back();
+    setTimeout(() => { const i = skipPop.indexOf(done); if (i >= 0) { skipPop.splice(i, 1); done(); } }, 800);
+  });
+}
 function toast(message, opts = {}) {
   const workspace = document.querySelector('.workspace');
   let host = document.getElementById('toasts');
@@ -476,15 +491,18 @@ function confirmSheet({ title, message, confirmLabel = 'Confirm', cancelLabel = 
         <button class="btn btn-block" data-act="no">${esc(cancelLabel)}</button>
       </div>`;
     document.querySelector('.workspace').appendChild(wrap);
-    const done = result => {
+    let release;
+    const done = (result, viaBack) => {
+      const released = viaBack ? Promise.resolve() : release();
       document.removeEventListener('keydown', onKey, true);
       wrap.classList.remove('open');
       wrap.querySelector('.sheet').addEventListener('transitionend', () => wrap.remove(), { once: true });
       setTimeout(() => wrap.remove(), 450);
-      resolve(result);
+      released.then(() => resolve(result));
     };
     const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
     document.addEventListener('keydown', onKey, true);
+    release = trackSheet(viaBack => done(false, viaBack));
     wrap.querySelector('.sheet-scrim').addEventListener('click', () => done(false));
     wrap.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => done(b.dataset.act === 'yes')));
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -620,11 +638,21 @@ const eventContacts = id => db.list('contacts').filter(c => c.event_id === id).s
 // Opaque WhatsApp QR codes carry no name or number, so don't show the code as if it were a name.
 const personLabel = c => c.name || c.phone || (c.source === 'qr_whatsapp' ? 'WhatsApp contact' : c.profile_slug);
 // The saved link is often all a scan gives us (WhatsApp QR), so always offer it as an openable line.
-function profileLink(c) {
+function profileAnchor(c) {
   const href = /^https?:/i.test(c.profile_url || '') && normalizeUrl(c.profile_url);
   if (!href) return '';
-  const label = c.source === 'qr_whatsapp' && !c.phone ? 'Open in WhatsApp to see the name and number' : `Open ${SOURCE_LABEL[c.source] || 'profile'} link`;
-  return `<div class="r"><a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${label} ↗</a></div>`;
+  const label = c.source === 'qr_whatsapp' ? 'Open in WhatsApp' : `Open ${SOURCE_LABEL[c.source] || 'profile'} link`;
+  return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${label}&nbsp;↗</a>`;
+}
+const profileLink = c => (profileAnchor(c) ? `<div class="r">${profileAnchor(c)}</div>` : '');
+// Contact screen and info sheet share these rows: only what is known, each tappable where it can be.
+function detailRows(c) {
+  const row = (k, v) => (v ? `<div><span class="k">${k}</span><span class="v">${v}</span></div>` : '');
+  return row('Email', c.email && `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`)
+    + row('Phone', c.phone && `<a href="tel:${esc(c.phone.replace(/[^d+]/g, ''))}">${esc(c.phone)}</a>`)
+    + row('Address', c.address && esc(c.address))
+    + row('Link', profileAnchor(c))
+    + row('More', c.extra_info && `<span style="white-space:pre-line">${esc(c.extra_info)}</span>`);
 }
 function initials(name) { return (name || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase(); }
 function color(name) { let h = 0; for (const c of name || '?') h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; }
@@ -895,7 +923,7 @@ const SCREENS = {
     const hit = ui.justScanned && db.get('contacts', ui.justScanned);
     return `
       <div class="flowbar"><button class="icon-btn" aria-label="Back to today" onclick="go('today')">✕</button><span class="step">${esc(ev.name)} · Scan</span><span class="flow-end" aria-hidden="true"></span></div>
-      ${db.live && !hit ? '<div id="qr-reader" style="width:100%;margin:14px 0;border-radius:16px;overflow:hidden"></div>' : ''}
+      ${db.live && !hit ? '<div id="qr-reader" style="width:100%;margin:14px 0;border-radius:16px;overflow:hidden"></div><div id="cam-msg" class="small" role="status" style="text-align:center;color:var(--accent-2)"></div>' : ''}
       <div class="viewfinder ${hit ? 'hit' : ''}" ${db.live ? 'style="display:none"' : ''}>
         ${qrSvg(hit ? hit.profile_url : 'placeholder')}
         <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
@@ -906,7 +934,7 @@ const SCREENS = {
            <div class="scan-name">${esc(hit.name || 'Saved')}</div>`
         : '<div>Point the camera at a QR code: LinkedIn, Xing, Blinq, WhatsApp, Instagram, X, GitHub, Telegram or a vCard</div>'}</div>
       ${hit ? '' : `<div class="demo-pick">
-        <div class="urlrow" style="margin-bottom:12px">
+        <div class="scan-tools">
           ${'NDEFReader' in window ? '<button onclick="readNfc()">Read NFC tag</button>' : '<button onclick="pasteLink()">Paste copied link</button>'}
           <button onclick="document.getElementById('cardIn').click()">Scan business card</button>
           <input id="cardIn" type="file" accept="image/*" capture="environment" hidden onchange="scanCard(this)">
@@ -992,13 +1020,13 @@ const SCREENS = {
     return `
       <div class="flowbar"><button class="icon-btn" aria-label="${editingSaved ? 'Back to contact' : 'Back to note'}" onclick="${editingSaved ? `openContact('${d.id}')` : `go('note')`}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><span class="step">${editingSaved ? 'Edit contact' : 'Review'}</span><span class="flow-actions"><button class="btn btn-sm" style="color:var(--danger)"  onclick="deleteCurrentContact()">Delete</button></span></div>
       <div class="who">${avatar(d.name, 56)}<div style="flex:1;min-width:0">
-        <div class="n" id="nameRow"><span>${esc(personLabel(d))}</span><button class="icon-btn" style="width:28px;height:28px;margin-left:6px;vertical-align:middle" aria-label="Edit name" onclick="editName()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></div>
+        <div class="n" id="nameRow"><span>${esc(personLabel(d))}</span><button class="icon-btn" aria-label="Edit name" onclick="editName()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></div>
         ${d.source === 'qr_whatsapp' && !d.name ? '<div class="r">The WhatsApp QR code does not include the name. Open the link below in WhatsApp, then tap the pencil to add it.</div>' : ''}
         ${profileLink(d)}
         <div class="r">${srcBadge(d.source, d.profile_url)}${ev ? esc(ev.name) : 'No event'}</div></div></div>
 
       <div class="label"><span class="ai-tag" id="reviewSummarySource">${d.summary_edited_by_user ? 'Summary · edited by you' : 'Summary by Syncy · tap to edit'}</span></div>
-      <textarea class="summary-edit" rows="3" aria-label="Summary" oninput="ui.draft.summary=this.value;ui.draft.summary_edited_by_user=true;document.getElementById('reviewSummarySource').textContent='Summary · edited by you'">${esc(d.summary)}</textarea>
+      <textarea class="summary-edit" rows="3" aria-label="Summary" placeholder="Summary (tap to write)" oninput="ui.draft.summary=this.value;ui.draft.summary_edited_by_user=true;document.getElementById('reviewSummarySource').textContent='Summary · edited by you'">${esc(d.summary)}</textarea>
 
       <div class="match">
         <div class="head"><span class="label" style="margin:0">Project</span>${d.project_set_by === 'user'
@@ -1006,12 +1034,12 @@ const SCREENS = {
           : d.project_id ? '<span class="ai-tag">Suggested</span>' : ''}</div>
         <div class="opts" role="radiogroup" aria-label="Project">
           ${projects().map(p => `<button type="button" class="opt ${p.id === d.project_id ? 'on' : ''}" role="radio" aria-checked="${p.id === d.project_id}" onclick="assignProject('${p.id}')"><span class="rd"></span>${projTag(p)}<span>${esc(p.name)}</span></button>`).join('')}
-          <button type="button" class="opt ${!d.project_id ? 'on' : ''}" role="radio" aria-checked="${!d.project_id}" onclick="assignProject('')"><span class="rd"></span><span></span><span>No project</span></button>
+          <button type="button" class="opt ${!d.project_id ? 'on' : ''}" role="radio" aria-checked="${!d.project_id}" onclick="assignProject('')"><span class="rd"></span><span class="ptag" style="background:transparent;box-shadow:inset 0 0 0 1px var(--line-2)"></span><span>No project</span></button>
         </div>
       </div>
 
       <div class="row">
-        <label class="field" style="flex:1.4"><span>Next step</span><input class="edit" value="${esc(d.next_step)}" oninput="ui.draft.next_step=this.value"></label>
+        <label class="field" style="flex:1.4"><span>Next step</span><input class="edit" value="${esc(d.next_step)}" placeholder="e.g. Send the deck" oninput="ui.draft.next_step=this.value"></label>
         <label class="field"><span>Due</span><input class="edit" type="date" value="${d.next_step_date || ''}" onchange="ui.draft.next_step_date=this.value||null"></label>
       </div>
 
@@ -1056,17 +1084,14 @@ const SCREENS = {
     return `
       <div class="flowbar"><button class="icon-btn" aria-label="Back" onclick="go(ui.tab)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><span class="step">${ev ? esc(ev.name) : ''}</span><span class="flow-actions"><button class="btn btn-sm" onclick="editContact()">Edit</button><button class="btn btn-sm" style="color:var(--danger)" onclick="deleteCurrentContact()">Delete</button></span></div>
       <div class="who"><span role="button" tabindex="0" aria-label="Open contact info" style="cursor:pointer" onclick="openInfoSheet()">${avatar(c.name, 56)}</span><div style="flex:1;min-width:0"><div class="n" role="button" tabindex="0" style="cursor:pointer" onclick="openInfoSheet()" onkeydown="if(event.key==='Enter')openInfoSheet()">${esc(personLabel(c))} <span class="muted" aria-hidden="true">›</span></div><div class="r">${esc([c.role, c.company].filter(Boolean).join(' · '))}</div>
-        ${profileLink(c)}
-        ${c.address ? `<div class="r">${esc(c.address)}</div>` : ''}${c.extra_info ? `<div class="r" style="white-space:pre-line">${esc(c.extra_info)}</div>` : ''}
-        ${c.email || c.phone ? `<div class="r">${[c.email && `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`, c.phone && `<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>`].filter(Boolean).join(' · ')}</div>` : ''}
         <div class="r">${p ? `${projTag(p)}${esc(p.name.split(':')[0])} · ` : ''}${srcBadge(c.source, c.profile_url)}${STAGE_LABEL[c.stage]}</div></div></div>
       ${c.next_step ? `<div class="step-card">
         <span class="due ${isOverdue(c) ? 'over' : ''}">${isOverdue(c) ? 'Overdue since ' : 'Next step · '}${c.next_step_date ? fmtDate(c.next_step_date) : 'no date'}</span>
         <b>${esc(c.next_step)}</b>
         <div class="row">${c.follow_up_draft ? `<button class="btn btn-primary" onclick="copyText(this, db.get('contacts', ui.contactId).follow_up_draft)">Copy follow-up message</button>` : ''}<button class="btn" style="flex:0 0 auto" onclick="completeNextStep()">Done</button></div>
       </div>` : c.stage === 'to_follow_up' ? `<div class="step-card"><span class="due">No next step yet</span><div class="row"><button class="btn" onclick="completeNextStep()">Mark as followed up</button></div></div>` : ''}
-      <div class="label">Summary</div><div class="summary-text">${esc(c.summary)}</div>
-      <div class="kv"><div><span class="k">Met at</span><span>${ev ? esc(ev.name) + ' · ' + fmtDate(ev.starts_on) : '—'}</span></div></div>
+      ${c.summary ? `<div class="label">Summary</div><div class="summary-text">${esc(c.summary)}</div>` : ''}
+      <div class="kv">${detailRows(c)}<div><span class="k">Met at</span><span>${ev ? esc(ev.name) + ' · ' + fmtDate(ev.starts_on) : '—'}</span></div></div>
       ${c.discussed?.length || c.needs ? `<details class="more"><summary>More details</summary>
         ${c.discussed?.length ? `<div class="label">What you talked about</div><ul class="bul">${c.discussed.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         ${c.needs ? `<div class="label">What they need</div><div class="small">${esc(c.needs)}</div>` : ''}
@@ -1254,9 +1279,17 @@ function startCameraScan() {
   ui.scanner = new Html5Qrcode('qr-reader');
   ui.scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 240, height: 240 } }, text => {
     stopCameraScan(); scanned(text);
-  }, () => {}).catch(error => { ui.error = `Camera unavailable: ${error.message}`; toast(ui.error, { type: 'error' }); });
+  }, () => {}).catch(error => {
+    const blocked = /permission|notallowed/i.test(String(error?.message || error));
+    const note = document.getElementById('cam-msg');
+    if (note) note.textContent = blocked ? 'Camera access is blocked. Allow it in your browser settings, or use the options below.' : 'The camera could not start. Use the options below.';
+  });
 }
-function stopCameraScan() { ui.nfc?.abort(); ui.nfc = null; if (ui.scanner) { const scanner = ui.scanner; ui.scanner = null; scanner.stop().catch(() => {}).finally(() => scanner.clear()); } }
+function stopCameraScan() { ui.nfc?.abort(); ui.nfc = null; if (ui.scanner) {
+  const scanner = ui.scanner; ui.scanner = null;
+  // stop() throws synchronously when the camera never started (permission denied), which used to break navigation.
+  try { scanner.stop().catch(() => {}).finally(() => { try { scanner.clear(); } catch { /* nothing to clear */ } }); } catch { /* not running */ }
+} }
 // Web NFC: Chrome on Android only. Reads URL, text and vCard records from a tag or an NFC business card.
 // iPhone fallback (Safari has no Web NFC): the phone itself reads an NFC card and offers its link; the user copies it here.
 async function pasteLink() {
@@ -1692,29 +1725,33 @@ function openInfoSheet() {
   const wrap = document.createElement('div');
   wrap.className = 'sheet-wrap';
   wrap.innerHTML = `<div class="sheet-scrim"></div>
-    <div class="sheet" role="dialog" aria-modal="true" aria-label="Contact info" style="max-height:90%;overflow-y:auto">
+    <div class="sheet sheet-form" role="dialog" aria-modal="true" aria-label="Contact info">
       <div class="grab"></div><h3>${esc(personLabel(c))}</h3>
-      ${profileLink(c)}
-      ${input('name', 'Name')}
-      <div class="row">${input('role', 'Role')}${input('company', 'Company')}</div>
-      <div class="row">${input('email', 'Email', 'email')}${input('phone', 'Phone', 'tel')}</div>
-      ${input('address', 'Address')}
-      ${area('extra_info', 'Additional info (other numbers, handles…)', 2)}
-      ${area('user_notes', 'Your notes', 3)}
-      <div class="kv"><div><span class="k">Captured via</span><span>${esc(SOURCE_LABEL[c.source] || '—')}</span></div><div><span class="k">Scanned</span><span>${c.scanned_at ? fmtDate(c.scanned_at.slice(0, 10)) : '—'}</span></div></div>
-      <button class="btn btn-primary btn-block" data-act="save">Save</button>
-      <button class="btn btn-block" data-act="close">Close</button>
+      <div class="sheet-body">
+        ${input('name', 'Name')}${input('role', 'Role')}${input('company', 'Company')}
+        ${input('email', 'Email', 'email')}${input('phone', 'Phone', 'tel')}${input('address', 'Address')}
+        ${area('extra_info', 'Additional info (other numbers, handles…)', 2)}
+        ${area('user_notes', 'Your notes', 3)}
+        <div class="kv"><div><span class="k">Link</span><span class="v">${profileAnchor(c) || '—'}</span></div><div><span class="k">Captured via</span><span class="v">${esc(SOURCE_LABEL[c.source] || '—')}</span></div><div><span class="k">Scanned</span><span class="v">${c.scanned_at ? fmtDate(c.scanned_at.slice(0, 10)) : '—'}</span></div></div>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn btn-primary btn-block" data-act="save">Save</button>
+        <button class="btn btn-block" data-act="close">Close</button>
+      </div>
     </div>`;
   document.querySelector('.workspace').appendChild(wrap);
-  const close = () => {
+  let release;
+  const close = viaBack => {
     document.removeEventListener('keydown', onKey, true);
     wrap.classList.remove('open');
     setTimeout(() => wrap.remove(), 450);
+    if (!viaBack) release();
   };
   const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
   document.addEventListener('keydown', onKey, true);
-  wrap.querySelector('.sheet-scrim').addEventListener('click', close);
-  wrap.querySelector('[data-act="close"]').addEventListener('click', close);
+  release = trackSheet(close);
+  wrap.querySelector('.sheet-scrim').addEventListener('click', () => close());
+  wrap.querySelector('[data-act="close"]').addEventListener('click', () => close());
   wrap.querySelector('[data-act="save"]').addEventListener('click', async () => {
     const patch = {};
     wrap.querySelectorAll('[data-k]').forEach(el => { patch[el.dataset.k] = el.value.trim() || null; });
@@ -1871,6 +1908,8 @@ window.addEventListener('db-change', () => { if (!['note', 'processing', 'review
 window.addEventListener('db-error', e => toast(`Could not sync with Supabase: ${e.detail}`, { type: 'error' }));
 window.addEventListener('auth-change', () => location.replace('login.html?next=index.html'));
 window.addEventListener('popstate', event => {
+  if (sheetClose) { const close = sheetClose; sheetClose = null; close(true); return; }
+  if (skipPop.length) { skipPop.shift()(); return; }
   stopNoteRecordingForNavigation(event.state?.screen, true);
   if (ui.screen === 'scan' && event.state?.screen !== 'scan') stopCameraScan();
   clearTimers();

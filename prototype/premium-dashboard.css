@@ -159,3 +159,29 @@ details.more[open] > summary::after { content: "–"; }
 .dialog { background: var(--bg); }
 .dialog h3 { font-weight: 600; }
 .loader { border-top-color: var(--ink); }
+
+/* ---------- Mobile / UX audit fixes ---------- */
+/* A closed drawer must not leak its shadow onto the page edge. */
+.drawer:not(.show) { box-shadow: none; visibility: hidden; transition: transform .28s var(--ease-drawer), visibility 0s .28s; }
+/* The current tab keeps its label. */
+@media (max-width: 900px) {
+  .mobile-nav a[aria-current="page"] .tlbl { opacity: 1; transform: none; font-weight: 600; color: var(--ink); }
+}
+/* Contact cards on narrow screens: name | stage, summary, project | event, then next step (hidden when empty). */
+@media (max-width: 1328px) {
+  #rows > .row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "person stage" "summary summary" "proj met" "next next"; }
+  #rows > .row > .person { grid-area: person; }
+  #rows > .row > .stage-cell { grid-area: stage; align-self: start; }
+  #rows > .row > .summary { grid-area: summary; }
+  #rows > .row > .proj-cell { grid-area: proj; align-self: center; }
+  #rows > .row > .met { grid-area: met; text-align: right; font-size: 12.5px; }
+  #rows > .row > .met b { font-weight: 500; color: var(--ink-2); }
+  #rows > .row > .met b + span::before { content: " · "; }
+  #rows > .row > .next { grid-area: next; }
+  #rows > .row > .next.none { display: none; }
+}
+@media (max-width: 1328px) {
+  #rows > .row > .met b + span { display: block; color: var(--muted); }
+  #rows > .row > .met b + span::before { content: none; }
+  #rows > .row > .stage-cell { justify-self: end; }
+}
