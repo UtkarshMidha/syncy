@@ -329,7 +329,7 @@
     // Mirrors the unique index contacts_once_per_event.
     findContact(eventId, profileUrl) {
       // Card/vCard keys (synthetic or #person) are compared as stored; plain profile links are canonicalised.
-      const canon = u => (/^https?://[^#]*$/.test(u) ? window.parseProfile(u).profile_url : u);
+      const canon = u => (/^https?:\/\/[^#]*$/.test(u) ? window.parseProfile(u).profile_url : u);
       const canonical = canon(profileUrl);
       const r = data.contacts.find(c => c.event_id === eventId && canon(c.profile_url) === canonical);
       return r ? clone(r) : null;
