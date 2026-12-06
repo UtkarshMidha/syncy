@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.118.0';
 import { CARD_PROMPT, MATCH_PROMPT, SUMMARY_PROMPT } from './prompts.ts';
-import { parseBlinq } from './blinq.ts';
+import { fetchProfile } from './profiles.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -35,7 +35,11 @@ const resolveKey = (override: string, base: string) => {
   if (!key) throw new Error(`Missing Edge Function secret: ${override} (or GROQ_API_KEY).`);
   return key;
 };
-const parseJson = (s: string) => JSON.parse(s.replace(/^```(?:json)?\s*|\s*```$/g, '').trim());
+// Reasoning models may wrap the JSON in <think> blocks or prose: keep only the outermost object.
+const parseJson = (s: string) => {
+  const text = s.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+};
 
 async function transcribeAudio(audio: Blob, filename: string, debugId: string) {
   const base = resolveBase('STT_BASE_URL');
@@ -161,19 +165,8 @@ Deno.serve(async req => {
     }
   }
   if (action === 'fetch_profile') {
-    // Server-side because browsers can't read other sites. Fixed host allowlist (no arbitrary URL fetching).
-    let target: URL;
-    try { target = new URL(profileUrl); } catch { return json({ error: 'Invalid profile link.' }, 400); }
-    if (!['blinq.me', 's.blinq.me'].includes(target.hostname)) return json({ error: 'Profile fetching is only supported for Blinq.' }, 400);
-    try {
-      const page = await fetch(target, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Syncy)' }, signal: AbortSignal.timeout(8000) });
-      if (!page.ok || new URL(page.url).hostname !== 'blinq.me') return json({ error: `Blinq returned ${page.status}.` }, 502);
-      const profile = parseBlinq((await page.text()).slice(0, 1_500_000));
-      if (!profile.name && !profile.email) return json({ error: 'No profile data found on that Blinq page.' }, 422);
-      return json({ profile });
-    } catch (error) {
-      return json({ error: error instanceof Error ? error.message : 'Could not load the profile.' }, 502);
-    }
+    try { return json({ profile: await fetchProfile(profileUrl) }); }
+    catch (error) { return json({ error: error instanceof Error ? error.message : 'Could not load the profile.' }, 422); }
   }
   if (action === 'extract_card') {
     // Photo arrives as a data URL, already downscaled by the client; Groq caps base64 images at 4 MB.
@@ -218,18 +211,19 @@ Deno.serve(async req => {
     ]);
     if (projectsError) throw new Error('Could not load your projects.');
 
-    const summary = await llm(SUMMARY_PROMPT, { note, scanned_name: contact.name || '', event: event?.name || '' }, debugId, 'summary');
+    const summary = await llm(SUMMARY_PROMPT, { note, scanned_name: contact.name || '', scanned_role: contact.role || '', scanned_company: contact.company || '', event: event?.name || '' }, debugId, 'summary');
     if (!Array.isArray(summary.discussed)) summary.discussed = [];
     summary.discussed = summary.discussed.filter((x: unknown) => typeof x === 'string').slice(0, 3);
     for (const key of ['name', 'role', 'company', 'summary', 'needs', 'next_step'] as const) {
       if (typeof summary[key] !== 'string') summary[key] = '';
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(summary.next_step_date || '')) summary.next_step_date = null;
-    const match = await llm(MATCH_PROMPT, { note, contact: { name: summary.name || contact.name, role: summary.role, company: summary.company }, projects }, debugId, 'project_match');
+    const match = await llm(MATCH_PROMPT, { note, contact: { name: summary.name || contact.name, role: summary.role || contact.role, company: summary.company || contact.company }, projects }, debugId, 'project_match');
     const validProject = projects?.some((p: { id: string }) => p.id === match.project_id);
     const chosenByUser = contact.project_set_by === 'user';
     const patch = {
-      name: summary.name || contact.name,
+      // Keep the fuller scanned name ("Ada Lovelace") over a first name picked out of the note ("Ada").
+      name: contact.name && (!summary.name || summary.name.trim().split(/\s+/).length <= contact.name.trim().split(/\s+/).length) ? contact.name : (summary.name || contact.name),
       // A role/company captured at scan time (vCard, NFC, business card) survives a note that never mentions them.
       role: summary.role || contact.role || null,
       company: summary.company || contact.company || null,

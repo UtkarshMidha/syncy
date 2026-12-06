@@ -1255,7 +1255,7 @@ function startCameraScan() {
     stopCameraScan(); scanned(text);
   }, () => {}).catch(error => { ui.error = `Camera unavailable: ${error.message}`; toast(ui.error, { type: 'error' }); });
 }
-function stopCameraScan() { if (ui.scanner) { const scanner = ui.scanner; ui.scanner = null; scanner.stop().catch(() => {}).finally(() => scanner.clear()); } }
+function stopCameraScan() { ui.nfc?.abort(); ui.nfc = null; if (ui.scanner) { const scanner = ui.scanner; ui.scanner = null; scanner.stop().catch(() => {}).finally(() => scanner.clear()); } }
 // Web NFC: Chrome on Android only. Reads URL, text and vCard records from a tag or an NFC business card.
 async function readNfc() {
   if (!('NDEFReader' in window)) { toast('NFC reading needs Chrome on Android.', { type: 'error' }); return; }
@@ -1294,24 +1294,40 @@ function scanUrl() {
 }
 // Scan = save immediately: profile_url, slug and name-from-slug (FR-1, P-1).
 // `raw` is scanned text (QR link, vCard) or an already parsed contact (NFC, business card).
+const scanning = new Set();
+// Sources whose public page the edge function can read for name, role, company, email, location and bio.
+const FETCHABLE = ['qr_blinq', 'qr_github', 'qr_telegram'];
 async function scanned(raw, via) {
-  stopCameraScan(); ui.nfc?.abort(); ui.nfc = null;
+  stopCameraScan();
   const parsed = typeof raw === 'string' ? parseScan(raw) : raw;
   if (!parsed) { toast('That code is not a profile link or a contact card.', { type: 'error' }); return; }
   if (via === 'nfc' && ['qr_other', 'qr_vcard'].includes(parsed.source)) parsed.source = 'nfc';
-  let row = db.findContact(ui.eventId, parsed.profile_url);
-  if (!row && parsed.source === 'qr_blinq' && db.live) {
-    // The QR only holds a link; the Blinq page has the real name, role, company and email.
-    toast('Reading Blinq profile…');
-    try { Object.entries(await db.fetchProfile(parsed.profile_url)).forEach(([k, v]) => { if (v) parsed[k] = v; }); }
-    catch (error) { toast(`Saved the link only: ${error.message}`, { type: 'error' }); }
-  }
-  if (!row) {
-    row = db.insert('contacts', { ...parsed, event_id: ui.eventId, scanned_at: nowIso(), status: 'captured' });
-  }
-  ui.justScanned = row.id;
-  render();
-  later(() => openNote(row.id), 1600);
+  // The camera can report one QR several times and the page fetch below is slow: one scan per person at a time.
+  const key = `${ui.eventId}|${parsed.profile_url}`;
+  if (scanning.has(key)) return;
+  scanning.add(key);
+  try {
+    let row = db.findContact(ui.eventId, parsed.profile_url);
+    if (db.live && FETCHABLE.includes(parsed.source) && (!row || !(row.role || row.company || row.email))) {
+      // The QR only holds a link; the page behind it has the real details.
+      toast(`Reading ${SOURCE_LABEL[parsed.source]} profile…`);
+      try {
+        const { extra, ...profile } = await db.fetchProfile(parsed.profile_url);
+        Object.entries({ ...profile, extra_info: extra }).forEach(([k, v]) => { if (v) parsed[k] = v; });
+      } catch (error) { toast(`Saved the link only: ${error.message}`, { type: 'error' }); }
+    }
+    if (!row) {
+      row = db.insert('contacts', { ...parsed, event_id: ui.eventId, scanned_at: nowIso(), status: 'captured' });
+    } else {
+      // Scanned again: fill in only what the contact is missing, never overwrite what the user edited.
+      const fill = Object.fromEntries(Object.entries(parsed).filter(([k, v]) => v && !row[k] && k !== 'profile_url'));
+      if (row.source === 'qr_other' && parsed.source !== 'qr_other') fill.source = parsed.source;
+      if (Object.keys(fill).length) row = db.update('contacts', row.id, fill);
+    }
+    ui.justScanned = row.id;
+    render();
+    later(() => openNote(row.id), 1600);
+  } finally { scanning.delete(key); }
 }
 
 // A project card opens the Contacts tab scrolled to that project's group.
@@ -1648,7 +1664,7 @@ async function saveContact(btn) {
     ui.contactId = d.id; ui.draft = null;
     if (ui.from === 'detail') { go('detail'); } else { go('saved'); }
   };
-  if (db.live) save().catch(error => { btn.disabled = false; btn.textContent = ui.from === 'detail' ? 'Save changes' : 'Save contact'; toast(`Could not save this contact: ${error.message}`, { type: 'error' }); });
+  if (db.live) save().catch(error => { btn.disabled = false; btn.textContent = ui.from === 'detail' ? 'Save changes' : 'Save contact'; toast(`Could not save this contact: ${/duplicate key/i.test(error.message) ? "this person is already saved for this event, open the existing contact instead" : error.message}`, { type: 'error' }); });
   else later(save, 400);
 }
 // Pencil next to the name: swap the title for an input; Enter or leaving the field commits and redraws.

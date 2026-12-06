@@ -1,5 +1,5 @@
 // A Blinq card page embeds its data as escaped JSON inside the HTML (\"firstName\":\"Ada\"); read the fields we store.
-const entities = (s: string) => s.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+export const entities = (s: string) => s.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 const unescapeJson = (s: string) => { try { return JSON.parse(`"${s}"`) as string; } catch { return s; } };
 const str = (html: string, key: string) => {
   const raw = html.match(new RegExp(String.raw`\\"${key}\\":\\"((?:[^\\"]|\\\\.)*?)\\"`))?.[1];
