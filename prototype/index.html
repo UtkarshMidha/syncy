@@ -907,10 +907,11 @@ const SCREENS = {
         : '<div>Point the camera at a QR code: LinkedIn, Xing, Blinq, WhatsApp, Instagram, X, GitHub, Telegram or a vCard</div>'}</div>
       ${hit ? '' : `<div class="demo-pick">
         <div class="urlrow" style="margin-bottom:12px">
-          <button onclick="readNfc()">Read NFC tag</button>
+          ${'NDEFReader' in window ? '<button onclick="readNfc()">Read NFC tag</button>' : '<button onclick="pasteLink()">Paste copied link</button>'}
           <button onclick="document.getElementById('cardIn').click()">Scan business card</button>
           <input id="cardIn" type="file" accept="image/*" capture="environment" hidden onchange="scanCard(this)">
         </div>
+        ${'NDEFReader' in window ? '' : '<p class="small muted" style="margin:-4px 0 12px">iPhone: a web app cannot read NFC. Hold the card to the top of your phone, open the link it shows, copy it, then tap Paste copied link.</p>'}
         ${db.live ? '' : `
         <p>Demo: no camera in the prototype. Tap a profile to simulate a scan…</p>
         ${PERSONAS.map(p => {
@@ -1257,8 +1258,16 @@ function startCameraScan() {
 }
 function stopCameraScan() { ui.nfc?.abort(); ui.nfc = null; if (ui.scanner) { const scanner = ui.scanner; ui.scanner = null; scanner.stop().catch(() => {}).finally(() => scanner.clear()); } }
 // Web NFC: Chrome on Android only. Reads URL, text and vCard records from a tag or an NFC business card.
+// iPhone fallback (Safari has no Web NFC): the phone itself reads an NFC card and offers its link; the user copies it here.
+async function pasteLink() {
+  try {
+    const text = (await navigator.clipboard.readText()).trim();
+    if (!text) throw new Error('Clipboard is empty');
+    scanned(text, 'nfc');
+  } catch (error) { toast(`Could not read the clipboard: ${error.message}. Paste the link in the box below instead.`, { type: 'error' }); }
+}
 async function readNfc() {
-  if (!('NDEFReader' in window)) { toast('NFC reading needs Chrome on Android.', { type: 'error' }); return; }
+  if (!('NDEFReader' in window)) { toast('NFC reading needs Chrome on Android. On iPhone, copy the card link and use Paste copied link.', { type: 'error' }); return; }
   ui.nfc?.abort(); ui.nfc = new AbortController();
   try {
     const reader = new NDEFReader();
