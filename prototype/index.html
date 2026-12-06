@@ -810,7 +810,7 @@ function personRow(c, assignable) {
   const right = c.status === 'captured' ? '<span class="pill">Needs a note</span>'
     : isOverdue(c) ? '<span class="pill over">Overdue</span>'
     : c.next_step_date ? `<span class="when">${fmtDate(c.next_step_date)}</span>` : '';
-  return `<div class="card person${checked ? ' selected' : ''}"${assignable && !selecting ? ` data-cid="${c.id}"` : ''} role="button" tabindex="0" aria-label="${esc(c.name || c.profile_slug)}" onclick="${act}" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();${act}}">
+  return `<div class="card person${checked ? ' selected' : ''}"${assignable && !selecting ? ` data-cid="${c.id}"` : ''} role="button" tabindex="0" aria-label="${esc(personLabel(c))}" onclick="${act}" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();${act}}">
     ${selecting ? `<span class="sel-dot">${checked ? '✓' : ''}</span>` : ''}
     ${avatar(c.name)}
     <div class="meta">
@@ -984,7 +984,8 @@ const SCREENS = {
     return `
       <div class="flowbar"><button class="icon-btn" aria-label="${editingSaved ? 'Back to contact' : 'Back to note'}" onclick="${editingSaved ? `openContact('${d.id}')` : `go('note')`}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><span class="step">${editingSaved ? 'Edit contact' : 'Review'}</span><span class="flow-actions"><button class="btn btn-sm" style="color:var(--danger)"  onclick="deleteCurrentContact()">Delete</button></span></div>
       <div class="who">${avatar(d.name, 56)}<div style="flex:1;min-width:0">
-        <div class="n">${esc(d.name || d.profile_slug)}</div>
+        <div class="n" id="nameRow"><span>${esc(personLabel(d))}</span><button class="icon-btn" style="width:28px;height:28px;margin-left:6px;vertical-align:middle" aria-label="Edit name" onclick="editName()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></div>
+        ${d.source === 'qr_whatsapp' && !d.name ? '<div class="r">The WhatsApp QR code does not include the name. Tap the pencil to add it.</div>' : ''}
         <div class="r">${srcBadge(d.source, d.profile_url)}${ev ? esc(ev.name) : 'No event'}</div></div></div>
 
       <div class="label"><span class="ai-tag" id="reviewSummarySource">${d.summary_edited_by_user ? 'Summary · edited by you' : 'Summary by Syncy · tap to edit'}</span></div>
@@ -1638,6 +1639,13 @@ async function saveContact(btn) {
   if (db.live) save().catch(error => { btn.disabled = false; btn.textContent = ui.from === 'detail' ? 'Save changes' : 'Save contact'; toast(`Could not save this contact: ${error.message}`, { type: 'error' }); });
   else later(save, 400);
 }
+// Pencil next to the name: swap the title for an input; Enter or leaving the field commits and redraws.
+function editName() {
+  const row = document.getElementById('nameRow');
+  row.innerHTML = `<input class="edit" id="nameIn" aria-label="Name" placeholder="Name" value="${esc(ui.draft.name)}" oninput="ui.draft.name=this.value" onblur="commitName()" onkeydown="if(event.key==='Enter')this.blur()">`;
+  document.getElementById('nameIn').focus();
+}
+function commitName() { if (!document.getElementById("nameIn")) return; ui.draft.name = ui.draft.name?.trim() || null; render(); }
 function openContact(id) {
   const c = db.get('contacts', id);
   if (c.status === 'captured') { openNote(id); return; }
