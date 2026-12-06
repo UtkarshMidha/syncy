@@ -384,9 +384,9 @@ const STAGES = [
   { id: 'won', label: 'Won' },
   { id: 'not_relevant', label: 'Not relevant' },
 ];
-const SOURCE_LABEL = { qr_linkedin: 'LinkedIn', qr_xing: 'Xing', qr_other: 'Profile link', manual: 'Manual' };
+const SOURCE_LABEL = Object.fromEntries(Object.entries(SOURCES).map(([k, v]) => [k, v[2]]));
 const CAPTURE_STEPS = [['captured', 'Needs a note'], ['review', 'In review'], ['saved', 'Saved']];
-const SRC_OPTS = [['qr_linkedin', 'li', 'in', 'LinkedIn'], ['qr_xing', 'xi', 'X', 'Xing'], ['qr_other', 'ot', '↗', 'Other link']];
+const SRC_OPTS = [['qr_linkedin', 'li', 'in', 'LinkedIn'], ['qr_xing', 'xi', 'X', 'Xing'], ['qr_other', 'ot', '↗', 'Other (Blinq, WhatsApp, vCard, NFC, card…)']];
 // Premium v2: warm-grey avatar tints with ink initials, and one muted colour per project shown as a dot.
 const COLORS = ['var(--avatar-1)', 'var(--avatar-2)', 'var(--avatar-3)', 'var(--avatar-4)', 'var(--avatar-5)', 'var(--avatar-6)'];
 const PROJECT_COLORS = ['var(--project-1)', 'var(--project-2)', 'var(--project-3)', 'var(--project-4)', 'var(--project-5)', 'var(--project-6)'];
@@ -413,10 +413,8 @@ function color(n) { let h = 0; for (const c of n || '?') h = (h * 31 + c.charCod
 const avatar = n => `<span class="avatar" style="background:${color(n)}">${esc(initials(n))}</span>`;
 // With a url, the badge links to the profile (clicks don't bubble into the row).
 function srcBadge(s, url) {
-  const cls = s === 'qr_xing' ? 'src xi' : s === 'qr_linkedin' ? 'src li' : 'src ot';
-  const title = s === 'qr_xing' ? 'Xing' : s === 'qr_linkedin' ? 'LinkedIn' : 'Profile link';
-  const label = s === 'qr_xing' ? 'Xing' : s === 'qr_linkedin' ? 'in' : 'link';
-  const href = url && normalizeUrl(url);
+  const [cls, label, title] = SOURCES[s] || SOURCES.qr_other;
+  const href = /^https?:/i.test(url || '') && normalizeUrl(url);
   if (!href) return `<span class="${cls}" title="${title}">${label}</span>`;
   return `<a class="${cls}" style="text-decoration:none" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="Open ${title}" onclick="event.stopPropagation()">${label}</a>`;
 }
@@ -447,7 +445,8 @@ function filtered() {
     if (q && ![c.name, c.role, c.company, c.summary, c.needs, c.next_step, c.note_text, c.user_notes, c.profile_url].join(' ').toLowerCase().includes(q)) return false;
     if (state.project !== 'all' && (state.project === 'none' ? c.project_id : c.project_id !== state.project)) return false;
     if (state.event !== 'all' && c.event_id !== state.event) return false;
-    if (state.source !== 'all' && c.source !== state.source) return false;
+    // "Other" covers every source that has no filter button of its own.
+    if (state.source !== 'all' && (state.source === 'qr_other' ? ['qr_linkedin', 'qr_xing'].includes(c.source) : c.source !== state.source)) return false;
     if (state.status !== 'all' && c.status !== state.status) return false;
     if (!state.stages.has(c.stage)) return false;
     if (state.due === 'overdue' && !isOverdue(c)) return false;

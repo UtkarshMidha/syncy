@@ -625,18 +625,17 @@ function avatar(name, size) {
 }
 // With a url, the badge is a link that opens the profile (clicks don't bubble into the row).
 function srcBadge(source, url) {
-  const cls = source === 'qr_xing' ? 'src xi' : source === 'qr_linkedin' ? 'src li' : 'src ot';
-  const label = source === 'qr_xing' ? 'Xing' : source === 'qr_linkedin' ? 'in' : 'link';
-  const href = url && normalizeUrl(url);
+  const [cls, label, title] = SOURCES[source] || SOURCES.qr_other;
+  const href = /^https?:/i.test(url || '') && normalizeUrl(url);
   if (!href) return `<span class="${cls}">${label}</span>`;
-  return `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="Open ${SOURCE_LABEL[source] || 'profile'}" onclick="event.stopPropagation()">${label}</a>`;
+  return `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="Open ${title}" onclick="event.stopPropagation()">${label}</a>`;
 }
 function initials2(name) { return (String(name || '?').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2) || '?').toUpperCase(); }
 function projColor(p) { let h = 0; for (const c of p?.name || '?') h = (h * 31 + c.charCodeAt(0)) >>> 0; return PROJECT_COLORS[h % PROJECT_COLORS.length]; }
 function projTag(p) { return `<span class="ptag" style="background:${projColor(p)}" aria-hidden="true"></span>`; }
 function projThumb(p) { return `<span class="pthumb" aria-hidden="true"><span style="background:${projColor(p)}"></span></span>`; }
 const isOverdue = c => c.next_step_date && c.next_step_date < db.TODAY && ['to_follow_up', 'followed_up'].includes(c.stage);
-const SOURCE_LABEL = { qr_linkedin: 'LinkedIn', qr_xing: 'Xing', qr_other: 'Profile', manual: 'Manual' };
+const SOURCE_LABEL = Object.fromEntries(Object.entries(SOURCES).map(([k, v]) => [k, v[2]]));
 function fmtDate(iso) { return iso ? new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : ''; }
 function addDays(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
 function nowIso() { return new Date().toISOString(); }
@@ -896,8 +895,13 @@ const SCREENS = {
       <div class="detected">${hit
         ? `<div class="ok">✓ ${SOURCE_LABEL[hit.source]} profile saved</div>
            <div class="scan-name">${esc(hit.name || 'Saved')}</div>`
-        : '<div>Point the camera at a LinkedIn or Xing QR code</div>'}</div>
+        : '<div>Point the camera at a QR code: LinkedIn, Xing, Blinq, WhatsApp, Instagram, X, GitHub, Telegram or a vCard</div>'}</div>
       ${hit ? '' : `<div class="demo-pick">
+        <div class="urlrow" style="margin-bottom:12px">
+          <button onclick="readNfc()">Read NFC tag</button>
+          <button onclick="document.getElementById('cardIn').click()">Scan business card</button>
+          <input id="cardIn" type="file" accept="image/*" capture="environment" hidden onchange="scanCard(this)">
+        </div>
         ${db.live ? '' : `
         <p>Demo: no camera in the prototype. Tap a profile to simulate a scan…</p>
         ${PERSONAS.map(p => {
@@ -1232,16 +1236,51 @@ function startCameraScan() {
   }, () => {}).catch(error => { ui.error = `Camera unavailable: ${error.message}`; toast(ui.error, { type: 'error' }); });
 }
 function stopCameraScan() { if (ui.scanner) { const scanner = ui.scanner; ui.scanner = null; scanner.stop().catch(() => {}).finally(() => scanner.clear()); } }
+// Web NFC: Chrome on Android only. Reads URL, text and vCard records from a tag or an NFC business card.
+async function readNfc() {
+  if (!('NDEFReader' in window)) { toast('NFC reading needs Chrome on Android.', { type: 'error' }); return; }
+  ui.nfc?.abort(); ui.nfc = new AbortController();
+  try {
+    const reader = new NDEFReader();
+    reader.onreading = ({ message }) => {
+      for (const rec of message.records) {
+        const parsed = ['url', 'absolute-url', 'text', 'mime'].includes(rec.recordType) && parseScan(new TextDecoder(rec.encoding || 'utf-8').decode(rec.data));
+        if (parsed) return scanned(parsed, 'nfc');
+      }
+      toast('No contact details on that tag.', { type: 'error' });
+    };
+    await reader.scan({ signal: ui.nfc.signal });
+    toast('Hold the tag or card against the back of your phone…');
+  } catch (error) { ui.nfc = null; toast(`NFC unavailable: ${error.message}`, { type: 'error' }); }
+}
+// Business card photo -> text via Tesseract.js (loaded on first use, ~10 MB with language data) -> contact.
+async function scanCard(input) {
+  const file = input.files[0];
+  if (!file) return;
+  toast('Reading card…');
+  try {
+    if (!window.Tesseract) await new Promise((ok, fail) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; s.onload = ok; s.onerror = () => fail(new Error('Card reader failed to load. Check your connection.'));
+      document.head.append(s);
+    });
+    const { data } = await Tesseract.recognize(file, 'eng+deu');
+    const parsed = parseCardText(data.text);
+    if (!parsed) throw new Error('Could not read a name, email or phone number. Try a flatter, brighter photo.');
+    scanned(parsed);
+  } catch (error) { toast(error.message, { type: 'error' }); } finally { input.value = ''; }
+}
 function scanUrl() {
   const v = document.getElementById('urlIn').value.trim();
   if (v) scanned(v);
 }
 // Scan = save immediately: profile_url, slug and name-from-slug (FR-1, P-1).
-function scanned(raw) {
-  stopCameraScan();
-  const canonical = normalizeUrl(raw);
-  if (!canonical) { toast('That QR code does not contain a valid web profile link.', { type: 'error' }); return; }
-  const parsed = parseProfile(canonical);
+// `raw` is scanned text (QR link, vCard) or an already parsed contact (NFC, business card).
+function scanned(raw, via) {
+  stopCameraScan(); ui.nfc?.abort(); ui.nfc = null;
+  const parsed = typeof raw === 'string' ? parseScan(raw) : raw;
+  if (!parsed) { toast('That code is not a profile link or a contact card.', { type: 'error' }); return; }
+  if (via === 'nfc' && ['qr_other', 'qr_vcard'].includes(parsed.source)) parsed.source = 'nfc';
   let row = db.findContact(ui.eventId, parsed.profile_url);
   if (!row) {
     row = db.insert('contacts', { ...parsed, event_id: ui.eventId, scanned_at: nowIso(), status: 'captured' });

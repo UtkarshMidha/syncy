@@ -392,23 +392,94 @@
   };
   window.urlHost = url => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return url; } };
 
+  // Badge per contact source: [css class, short glyph, label]. Shared by the phone flow and the dashboard.
+  window.SOURCES = {
+    qr_linkedin: ['src li', 'in', 'LinkedIn'], qr_xing: ['src xi', 'Xing', 'Xing'], qr_blinq: ['src ot', 'blinq', 'Blinq'],
+    qr_whatsapp: ['src ot', 'wa', 'WhatsApp'], qr_instagram: ['src ot', 'ig', 'Instagram'], qr_x: ['src ot', 'x', 'X'],
+    qr_github: ['src ot', 'gh', 'GitHub'], qr_telegram: ['src ot', 'tg', 'Telegram'], qr_vcard: ['src ot', 'vcard', 'vCard'],
+    nfc: ['src ot', 'nfc', 'NFC tag'], card_scan: ['src ot', 'card', 'Business card'],
+    qr_other: ['src ot', 'link', 'Profile link'], manual: ['src ot', 'link', 'Manual'],
+  };
+
+  // Platform links: host -> [source, path regex whose group 1 is the handle].
+  const PLATFORMS = {
+    'linkedin.com': ['qr_linkedin', /^\/in\/([^/]+)/i], 'xing.com': ['qr_xing', /^\/profile\/([^/]+)/i],
+    'blinq.me': ['qr_blinq', /^\/([^/]+)/], 'instagram.com': ['qr_instagram', /^\/([^/]+)/],
+    'x.com': ['qr_x', /^\/([^/]+)/], 'twitter.com': ['qr_x', /^\/([^/]+)/],
+    'github.com': ['qr_github', /^\/([^/]+)/], 't.me': ['qr_telegram', /^\/([^/]+)/],
+    'wa.me': ['qr_whatsapp', /^\/\+?(\d+)/], 'api.whatsapp.com': ['qr_whatsapp', /^\/send/],
+  };
+
   // What the scan step stores: profile URL, slug, and a display name from the slug.
   window.parseProfile = function (raw) {
     let parsed;
     try { parsed = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); } catch { return { profile_url: '', profile_slug: '', source: 'qr_other', name: null }; }
     const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
-    const url = `https://${host}${parsed.pathname.replace(/\/+$/, '')}`;
-    let source = 'qr_other', slug = parsed.pathname.split('/').filter(Boolean).pop() || '';
-    const li = host === 'linkedin.com' && parsed.pathname.match(/^\/in\/([^/]+)/i);
-    const xi = host === 'xing.com' && parsed.pathname.match(/^\/profile\/([^/]+)/i);
-    if (li) { source = 'qr_linkedin'; slug = li[1]; }
-    else if (xi) { source = 'qr_xing'; slug = xi[1]; }
+    let url = `https://${host}${parsed.pathname.replace(/\/+$/, '')}`;
+    let source = 'qr_other', slug = parsed.pathname.split('/').filter(Boolean).pop() || '', phone;
+    const [src, re] = PLATFORMS[host] || [];
+    const m = re && parsed.pathname.match(re);
+    if (m) {
+      source = src;
+      if (src === 'qr_whatsapp') {
+        // wa.me/<number> and api.whatsapp.com/send?phone=<number> are the same person: one canonical key.
+        const digits = (m[1] || parsed.searchParams.get('phone') || '').replace(/\D/g, '');
+        if (digits) { phone = `+${digits}`; slug = digits; url = `https://wa.me/${digits}`; }
+      } else slug = m[1];
+    }
     let decoded = slug;
     try { decoded = decodeURIComponent(slug); } catch (e) { /* keep raw slug */ }
-    const name = decoded.split(/[-_.\s]+/)
+    const name = source === 'qr_whatsapp' ? '' : decoded.split(/[-_.\s]+/)
       .filter(part => part && !/\d/.test(part) && part.toLowerCase() !== 'demo')
       .map(part => part[0].toUpperCase() + part.slice(1).toLowerCase())
       .join(' ');
-    return { profile_url: url, profile_slug: slug, source, name: name || null };
+    const out = { profile_url: url, profile_slug: slug, source, name: name || null };
+    if (phone) out.phone = phone;
+    return out;
+  };
+
+  // A contact with no profile link (vCard without URL, business card) gets a synthetic, non-clickable key.
+  window.cardResult = function ({ name, email, phone, company, role, web }, source) {
+    const key = email || phone || name;
+    if (!key) return null;
+    const url = web && window.normalizeUrl(web);
+    const out = { profile_url: url || `${source}:${encodeURIComponent(key.toLowerCase())}`, profile_slug: key, source, name: name || null };
+    for (const [k, v] of Object.entries({ email, phone, company, role })) if (v) out[k] = v;
+    return out;
+  };
+
+  // vCard 3/4 or MECARD text (QR or NFC) -> contact fields.
+  function parseCard(text) {
+    const t = text.replace(/\r?\n[ \t]/g, '');
+    const pick = re => (t.match(re)?.[1] || '').trim().replace(/\\([,;])/g, '$1') || undefined;
+    if (/^MECARD:/i.test(t)) {
+      const f = k => pick(new RegExp(`(?:^|;|:)${k}:([^;]*)`, 'i'));
+      return window.cardResult({ name: f('N')?.split(',').reverse().join(' ').trim(), phone: f('TEL'), email: f('EMAIL'), web: f('URL'), company: f('ORG') }, 'qr_vcard');
+    }
+    const first = pick(/^N[^:\n]*:(.+)$/im)?.split(';');
+    return window.cardResult({
+      name: pick(/^FN[^:\n]*:(.+)$/im) || (first && [first[1], first[0]].filter(Boolean).join(' ').trim()),
+      email: pick(/^EMAIL[^:\n]*:(.+)$/im), phone: pick(/^TEL[^:\n]*:(.+)$/im), web: pick(/^URL[^:\n]*:(.+)$/im),
+      company: pick(/^ORG[^:\n]*:(.+)$/im)?.split(';')[0], role: pick(/^TITLE[^:\n]*:(.+)$/im),
+    }, 'qr_vcard');
+  }
+
+  // OCR text from a photographed business card -> name (first plain capitalised line), email, phone, website.
+  window.parseCardText = function (text) {
+    const email = text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)?.[0];
+    const rest = text.replace(email || '', '');
+    const phone = rest.match(/\+?\d[\d\s().\/-]{6,}\d/)?.[0].trim();
+    const web = rest.match(/\b(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z]{2,})+(?:\/\S*)?/i)?.[0];
+    const name = text.split(/\r?\n/).map(l => l.replace(/^(?:Dr|Prof)\.?\s+/i, '').trim())
+      .find(l => /^\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'.-]+){1,3}$/u.test(l));
+    return window.cardResult({ name, email, phone, web }, 'card_scan');
+  };
+
+  // Anything a camera or NFC tag can hand us: vCard/MECARD text or a profile link. Null if neither.
+  window.parseScan = function (raw) {
+    const text = String(raw || '').trim();
+    if (/^(BEGIN:VCARD|MECARD:)/i.test(text)) return parseCard(text);
+    const canonical = window.normalizeUrl(text);
+    return canonical ? window.parseProfile(canonical) : null;
   };
 })();
