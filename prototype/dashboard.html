@@ -442,7 +442,7 @@ function dueLabel(c) {
 function filtered() {
   const q = state.q.trim().toLowerCase();
   return contacts().filter(c => {
-    if (q && ![c.name, c.role, c.company, c.summary, c.needs, c.next_step, c.note_text, c.user_notes, c.profile_url].join(' ').toLowerCase().includes(q)) return false;
+    if (q && ![c.name, c.role, c.company, c.email, c.phone, c.summary, c.needs, c.next_step, c.note_text, c.user_notes, c.profile_url].join(' ').toLowerCase().includes(q)) return false;
     if (state.project !== 'all' && (state.project === 'none' ? c.project_id : c.project_id !== state.project)) return false;
     if (state.event !== 'all' && c.event_id !== state.event) return false;
     // "Other" covers every source that has no filter button of its own.
@@ -595,6 +595,10 @@ function renderDrawer() {
         <div class="half">
           <div><div class="label">Role</div>${input('role')}</div>
           <div><div class="label">Company</div>${input('company')}</div>
+        </div>
+        <div class="half">
+          <div><div class="label">Email</div>${input('email')}</div>
+          <div><div class="label">Phone</div>${input('phone')}</div>
         </div>
         <div class="label">What you talked about</div>
         <textarea class="edit" rows="3" oninput="edit('discussed', this.value.split('\\n').map(s=>s.trim()).filter(Boolean).slice(0,3))">${esc((d.discussed || []).join('\n'))}</textarea>

@@ -368,6 +368,14 @@
       channel?.postMessage('changed');
       return this.get('contacts', contactId);
     },
+    // LLM reads the OCR text of a business card into fields. Throws when offline/demo or the function fails; callers fall back to parseCardText.
+    async extractCard(ocrText) {
+      if (!live) throw new Error('Demo mode');
+      const { data, error } = await client.functions.invoke('process-note', { body: { action: 'extract_card', ocr_text: ocrText } });
+      if (error || !data?.card) throw new Error(error?.message || 'No card data returned');
+      const c = data.card;
+      return window.cardResult({ name: c.name, role: c.role, company: c.company, email: c.email, phone: c.phone, web: c.website }, 'card_scan');
+    },
     reset() { if (live) { this.reload().catch(report); return; } data = clone(SEED); save(); },
   };
 

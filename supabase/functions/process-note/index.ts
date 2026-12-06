@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.118.0';
-import { MATCH_PROMPT, SUMMARY_PROMPT } from './prompts.ts';
+import { CARD_PROMPT, MATCH_PROMPT, SUMMARY_PROMPT } from './prompts.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -112,6 +112,7 @@ Deno.serve(async req => {
   let contactId: string;
   let action = 'process';
   let audioFile: File | null = null;
+  let ocrText = '';
   let admin: ReturnType<typeof createClient>;
   try {
     const url = required('SUPABASE_URL');
@@ -128,7 +129,11 @@ Deno.serve(async req => {
       const candidate = form.get('audio');
       audioFile = candidate instanceof File ? candidate : null;
       body = { debug_id: form.get('debug_id'), contact_id: form.get('contact_id') };
-    } else body = await req.json();
+    } else {
+      body = await req.json();
+      if (typeof body.action === 'string') action = body.action;
+      if (typeof body.ocr_text === 'string') ocrText = body.ocr_text.trim();
+    }
     debugId = typeof body.debug_id === 'string' && /^[0-9a-f-]{36}$/i.test(body.debug_id) ? body.debug_id : 'missing';
     trace('request_authenticated');
     contactId = typeof body.contact_id === 'string' ? body.contact_id : '';
@@ -150,6 +155,17 @@ Deno.serve(async req => {
       const message = error instanceof Error ? error.message : 'Transcription failed.';
       console.error(JSON.stringify({ tag: 'VOICE-DEBUG', debug_id: debugId, stage: 'transcription_failed', message }));
       return json({ error: message }, 500);
+    }
+  }
+  if (action === 'extract_card') {
+    const text = ocrText;
+    if (!text || text.length > 4000) return json({ error: 'Card text is missing or too long.' }, 400);
+    try {
+      const card = await llm(CARD_PROMPT, { ocr_text: text }, debugId, 'card');
+      const str = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 200) : '');
+      return json({ card: Object.fromEntries(['name', 'role', 'company', 'email', 'phone', 'website'].map(k => [k, str(card[k])])) });
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : 'Card reading failed.' }, 500);
     }
   }
   if (action !== 'process') return json({ error: 'Unsupported action.' }, 400);
@@ -195,8 +211,9 @@ Deno.serve(async req => {
     const chosenByUser = contact.project_set_by === 'user';
     const patch = {
       name: summary.name || contact.name,
-      role: summary.role || null,
-      company: summary.company || null,
+      // A role/company captured at scan time (vCard, NFC, business card) survives a note that never mentions them.
+      role: summary.role || contact.role || null,
+      company: summary.company || contact.company || null,
       summary: summary.summary || null,
       discussed: summary.discussed,
       needs: summary.needs || null,

@@ -812,7 +812,7 @@ function personRow(c, assignable) {
     ${selecting ? `<span class="sel-dot">${checked ? '✓' : ''}</span>` : ''}
     ${avatar(c.name)}
     <div class="meta">
-      <div class="name">${esc(c.name || c.profile_slug)} ${srcBadge(c.source, c.profile_url)}</div>
+      <div class="name">${esc(c.name || c.phone || c.profile_slug)} ${srcBadge(c.source, c.profile_url)}</div>
       ${c.role || c.company ? `<div class="role">${esc([c.role, c.company].filter(Boolean).join(' · '))}</div>` : ''}
       <div class="next">${line}</div>
     </div>${right ? `<span class="row-end">${right}</span>` : ''}</div>`;
@@ -1010,6 +1010,10 @@ const SCREENS = {
           <label class="field"><span>Role</span><input class="edit" value="${esc(d.role)}" placeholder="—" oninput="ui.draft.role=this.value"></label>
           <label class="field"><span>Company</span><input class="edit" value="${esc(d.company)}" placeholder="—" oninput="ui.draft.company=this.value"></label>
         </div>
+        <div class="row">
+          <label class="field"><span>Email</span><input class="edit" type="email" value="${esc(d.email)}" placeholder="—" oninput="ui.draft.email=this.value"></label>
+          <label class="field"><span>Phone</span><input class="edit" type="tel" value="${esc(d.phone)}" placeholder="—" oninput="ui.draft.phone=this.value"></label>
+        </div>
         <label class="field"><span>What you talked about (one per line)</span><textarea class="edit" rows="3" oninput="ui.draft.discussed=this.value.split('\\n').map(s=>s.trim()).filter(Boolean).slice(0,3)">${esc((d.discussed || []).join('\n'))}</textarea></label>
         <div class="label">Follow-up message <button class="copy" onclick="copyText(this, ui.draft.follow_up_draft)">Copy</button></div>
         <textarea class="edit" rows="4" oninput="ui.draft.follow_up_draft=this.value">${esc(d.follow_up_draft)}</textarea>
@@ -1037,7 +1041,8 @@ const SCREENS = {
     const p = proj(c.project_id), ev = event(c.event_id);
     return `
       <div class="flowbar"><button class="icon-btn" aria-label="Back" onclick="go(ui.tab)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><span class="step">${ev ? esc(ev.name) : ''}</span><span class="flow-actions"><button class="btn btn-sm" onclick="editContact()">Edit</button><button class="btn btn-sm" style="color:var(--danger)" onclick="deleteCurrentContact()">Delete</button></span></div>
-      <div class="who">${avatar(c.name, 56)}<div style="flex:1;min-width:0"><div class="n">${esc(c.name)}</div><div class="r">${esc([c.role, c.company].filter(Boolean).join(' · '))}</div>
+      <div class="who">${avatar(c.name, 56)}<div style="flex:1;min-width:0"><div class="n">${esc(c.name || c.phone || c.profile_slug)}</div><div class="r">${esc([c.role, c.company].filter(Boolean).join(' · '))}</div>
+        ${c.email || c.phone ? `<div class="r">${[c.email && `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`, c.phone && `<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>`].filter(Boolean).join(' · ')}</div>` : ''}
         <div class="r">${p ? `${projTag(p)}${esc(p.name.split(':')[0])} · ` : ''}${srcBadge(c.source, c.profile_url)}${STAGE_LABEL[c.stage]}</div></div></div>
       ${c.next_step ? `<div class="step-card">
         <span class="due ${isOverdue(c) ? 'over' : ''}">${isOverdue(c) ? 'Overdue since ' : 'Next step · '}${c.next_step_date ? fmtDate(c.next_step_date) : 'no date'}</span>
@@ -1265,7 +1270,8 @@ async function scanCard(input) {
       document.head.append(s);
     });
     const { data } = await Tesseract.recognize(file, 'eng+deu');
-    const parsed = parseCardText(data.text);
+    // The LLM splits name/role/company/email/phone far better than regex; regex only covers demo mode or an AI outage.
+    const parsed = await db.extractCard(data.text).catch(() => null) || parseCardText(data.text);
     if (!parsed) throw new Error('Could not read a name, email or phone number. Try a flatter, brighter photo.');
     scanned(parsed);
   } catch (error) { toast(error.message, { type: 'error' }); } finally { input.value = ''; }
@@ -1616,7 +1622,7 @@ function assignProject(id) {
 async function saveContact(btn) {
   btn.disabled = true; btn.textContent = 'Saving…';
   const d = ui.draft;
-  const fields = ['name', 'role', 'company', 'summary', 'summary_edited_by_user', 'discussed', 'needs', 'project_id', 'project_set_by', 'match_reason', 'match_confidence', 'next_step', 'next_step_date', 'follow_up_draft'];
+  const fields = ['name', 'role', 'company', 'email', 'phone', 'summary', 'summary_edited_by_user', 'discussed', 'needs', 'project_id', 'project_set_by', 'match_reason', 'match_confidence', 'next_step', 'next_step_date', 'follow_up_draft'];
   const patch = Object.fromEntries(fields.map(f => [f, d[f] === '' ? null : d[f]]));
   const save = async () => {
     db.update('contacts', d.id, { ...patch, status: 'saved' });
