@@ -816,7 +816,7 @@ function copyDraft(btn) {
   btn.textContent = 'Copied ✓';
   setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
 }
-// A Claude-style greeting instead of a static page title — always addressed to the user by name.
+// A friendly greeting instead of a static page title — always addressed to the user by name.
 (function setGreeting() {
   const meta = db.user?.user_metadata || {};
   const raw = String(meta.full_name || meta.name || (db.user?.email || '').split('@')[0] || '').trim();
