@@ -181,7 +181,8 @@ Deno.serve(async req => {
     try {
       const card = await llm(CARD_PROMPT, { task: 'Read this business card.' }, debugId, 'card', cardImage);
       const str = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 200) : '');
-      return json({ card: Object.fromEntries(['name', 'role', 'company', 'email', 'phone', 'website'].map(k => [k, str(card[k])])) });
+      const long = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+      return json({ card: { ...Object.fromEntries(['name', 'role', 'company', 'email', 'phone', 'website'].map(k => [k, str(card[k])])), address: long(card.address, 300), extra: long(card.extra, 1000) } });
     } catch (error) {
       return json({ error: error instanceof Error ? error.message : 'Card reading failed.' }, 500);
     }

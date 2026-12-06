@@ -1017,6 +1017,8 @@ const SCREENS = {
           <label class="field"><span>Email</span><input class="edit" type="email" value="${esc(d.email)}" placeholder="—" oninput="ui.draft.email=this.value"></label>
           <label class="field"><span>Phone</span><input class="edit" type="tel" value="${esc(d.phone)}" placeholder="—" oninput="ui.draft.phone=this.value"></label>
         </div>
+        <label class="field"><span>Address</span><input class="edit" value="${esc(d.address)}" placeholder="—" oninput="ui.draft.address=this.value"></label>
+        <label class="field"><span>Additional info (other numbers, handles…)</span><textarea class="edit" rows="2" oninput="ui.draft.extra_info=this.value">${esc(d.extra_info)}</textarea></label>
         <label class="field"><span>What you talked about (one per line)</span><textarea class="edit" rows="3" oninput="ui.draft.discussed=this.value.split('\\n').map(s=>s.trim()).filter(Boolean).slice(0,3)">${esc((d.discussed || []).join('\n'))}</textarea></label>
         <div class="label">Follow-up message <button class="copy" onclick="copyText(this, ui.draft.follow_up_draft)">Copy</button></div>
         <textarea class="edit" rows="4" oninput="ui.draft.follow_up_draft=this.value">${esc(d.follow_up_draft)}</textarea>
@@ -1045,6 +1047,7 @@ const SCREENS = {
     return `
       <div class="flowbar"><button class="icon-btn" aria-label="Back" onclick="go(ui.tab)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><span class="step">${ev ? esc(ev.name) : ''}</span><span class="flow-actions"><button class="btn btn-sm" onclick="editContact()">Edit</button><button class="btn btn-sm" style="color:var(--danger)" onclick="deleteCurrentContact()">Delete</button></span></div>
       <div class="who">${avatar(c.name, 56)}<div style="flex:1;min-width:0"><div class="n">${esc(personLabel(c))}</div><div class="r">${esc([c.role, c.company].filter(Boolean).join(' · '))}</div>
+        ${c.address ? `<div class="r">${esc(c.address)}</div>` : ''}${c.extra_info ? `<div class="r" style="white-space:pre-line">${esc(c.extra_info)}</div>` : ''}
         ${c.email || c.phone ? `<div class="r">${[c.email && `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`, c.phone && `<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>`].filter(Boolean).join(' · ')}</div>` : ''}
         <div class="r">${p ? `${projTag(p)}${esc(p.name.split(':')[0])} · ` : ''}${srcBadge(c.source, c.profile_url)}${STAGE_LABEL[c.stage]}</div></div></div>
       ${c.next_step ? `<div class="step-card">
@@ -1628,7 +1631,7 @@ function assignProject(id) {
 async function saveContact(btn) {
   btn.disabled = true; btn.textContent = 'Saving…';
   const d = ui.draft;
-  const fields = ['name', 'role', 'company', 'email', 'phone', 'summary', 'summary_edited_by_user', 'discussed', 'needs', 'project_id', 'project_set_by', 'match_reason', 'match_confidence', 'next_step', 'next_step_date', 'follow_up_draft'];
+  const fields = ['name', 'role', 'company', 'email', 'phone', 'address', 'extra_info', 'summary', 'summary_edited_by_user', 'discussed', 'needs', 'project_id', 'project_set_by', 'match_reason', 'match_confidence', 'next_step', 'next_step_date', 'follow_up_draft'];
   const patch = Object.fromEntries(fields.map(f => [f, d[f] === '' ? null : d[f]]));
   const save = async () => {
     db.update('contacts', d.id, { ...patch, status: 'saved' });

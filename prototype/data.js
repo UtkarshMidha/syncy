@@ -388,7 +388,7 @@
       }
       if (!data?.card) throw new Error('No card data returned');
       const c = data.card;
-      return window.cardResult({ name: c.name, role: c.role, company: c.company, email: c.email, phone: c.phone, web: c.website }, 'card_scan');
+      return window.cardResult({ name: c.name, role: c.role, company: c.company, email: c.email, phone: c.phone, web: c.website, address: c.address, extra_info: c.extra }, 'card_scan');
     },
     reset() { if (live) { this.reload().catch(report); return; } data = clone(SEED); save(); },
   };
@@ -466,14 +466,14 @@
   };
 
   // A contact with no profile link (vCard without URL, business card) gets a synthetic, non-clickable key.
-  window.cardResult = function ({ name, email, phone, company, role, web }, source) {
+  window.cardResult = function ({ name, email, phone, company, role, web, address, extra_info }, source) {
     const key = email || phone || name;
     if (!key) return null;
     // One row per person per event (unique index on profile_url): a shared company site gets a #person suffix so colleagues don't collide.
     const id = encodeURIComponent(key.toLowerCase());
     const url = web && window.normalizeUrl(web);
     const out = { profile_url: url ? `${url.replace(/#.*$/, '')}#${id}` : `${source}:${id}`, profile_slug: key, source, name: name || null };
-    for (const [k, v] of Object.entries({ email, phone, company, role })) if (v) out[k] = v;
+    for (const [k, v] of Object.entries({ email, phone, company, role, address, extra_info })) if (v) out[k] = v;
     return out;
   };
 
@@ -486,7 +486,12 @@
       return window.cardResult({ name: f('N')?.split(',').reverse().join(' ').trim(), phone: f('TEL'), email: f('EMAIL'), web: f('URL'), company: f('ORG') }, 'qr_vcard');
     }
     const first = pick(/^N[^:\n]*:(.+)$/im)?.split(';');
+    // ADR is ;;street;city;region;zip;country. Second and later TEL/EMAIL lines go to extra info.
+    const address = pick(/^ADR[^:\n]*:(.+)$/im)?.split(';').map(x => x.trim()).filter(Boolean).join(', ');
+    const more = (tag, label) => [...t.matchAll(new RegExp(`^${tag}[^:\\n]*:(.+)$`, 'gim'))].slice(1).map(m => `${label}: ${m[1].trim()}`);
+    const extra_info = [...more('TEL', 'Phone'), ...more('EMAIL', 'Email')].join('\n') || undefined;
     return window.cardResult({
+      address, extra_info,
       name: pick(/^FN[^:\n]*:(.+)$/im) || (first && [first[1], first[0]].filter(Boolean).join(' ').trim()),
       email: pick(/^EMAIL[^:\n]*:(.+)$/im), phone: pick(/^TEL[^:\n]*:(.+)$/im), web: pick(/^URL[^:\n]*:(.+)$/im),
       company: pick(/^ORG[^:\n]*:(.+)$/im)?.split(';')[0], role: pick(/^TITLE[^:\n]*:(.+)$/im),
