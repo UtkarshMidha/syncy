@@ -106,7 +106,6 @@ textarea.edit:focus, input.edit:focus, select.edit:focus { outline: 0; box-shado
 .scan-cta { margin: 0; justify-content: center; gap: 10px; padding: 16px; border-radius: 16px; background: var(--accent); color: #fff; font-weight: 500; font-size: 16px; box-shadow: 0 10px 24px -10px rgba(228, 96, 42, .7); }
 .scan-cta svg { width: 20px; height: 20px; }
 @media (hover: hover) and (pointer: fine) { .scan-cta:hover { background: var(--accent-hover); } }
-@media (max-width: 900px) { .scan-dock { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }
 
 /* ---------- contact rows ---------- */
 .person { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none; margin: 0; padding: 13px 2px; align-items: flex-start; }

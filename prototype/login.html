@@ -75,7 +75,7 @@
     const status = document.getElementById('status');
     const setStatus = (message, error = false) => { status.textContent = message; status.classList.toggle('error', error); };
     const callbackUrl = mode => {
-      const url = new URL('login.html', location.origin);
+      const url = new URL('login.html', location.href); url.search = ''; url.hash = '';
       url.searchParams.set('next', nextPage);
       if (mode) url.searchParams.set('mode', mode);
       return url.href;

@@ -506,3 +506,79 @@
     return canonical ? window.parseProfile(canonical) : null;
   };
 })();
+
+// ---------- scoring: fit, warmth and relevance per contact × project ----------
+// The one place that knows where scores come from. This round derives them in the browser from the rows the app
+// already loads (projects, contacts). The next round only has to replace `source` (e.g. with contact_project_fit rows
+// and contacts.warmth); the screens read nothing but scoring.snapshot().
+(function () {
+  const FIT_BY_CONFIDENCE = { high: 85, medium: 60, low: 35 };
+  const LINKED_FIT = 70; // linked to the project, but no score stored for it
+  const DAY = 86400000;
+
+  const source = {
+    projects: () => window.db.list('projects').filter(p => !p.archived),
+    contacts: () => window.db.list('contacts'),
+    links: () => [],        // extra links: [{ contact_id, project_id, fit?, reason? }] (contact_projects, not loaded yet)
+    suggestions: () => [],  // open suggestions: [{ contact_id, project_id, score, reason? }] (contact_project_suggestions, not loaded yet)
+    acceptSuggestion: null, // (contactId, projectId) => void; the "Add to project" button shows only when this exists
+  };
+
+  const clamp = n => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
+  const relevance = (fit, warmth) => Math.round(0.6 * fit + 0.4 * warmth);
+  const ring = rel => (rel >= 70 ? 'inner' : rel >= 40 ? 'middle' : 'outer');
+  const RING_LABEL = { inner: 'Act now', middle: 'Keep warm', outer: 'Background' };
+
+  function daysQuiet(c, now = Date.now()) {
+    const t = Date.parse(c.last_activity_at || c.updated_at || c.scanned_at || c.created_at || '');
+    return Number.isFinite(t) ? Math.max(0, Math.floor((now - t) / DAY)) : 0;
+  }
+  // contacts.warmth when the column exists; otherwise a stand-in: 80 while recent, then 1 point less per 3 days after day 30, never under 10.
+  function warmth(c, now = Date.now()) {
+    if (typeof c.warmth === 'number') return clamp(c.warmth);
+    const d = daysQuiet(c, now);
+    return d <= 30 ? 80 : Math.max(10, 80 - Math.floor((d - 30) / 3));
+  }
+
+  function projectRow(c, p, w, links, suggestions) {
+    const row = { project: p, fit: 0, scored: false, linked: false, suggested: false, reason: null, source: null };
+    const link = links.find(l => l.contact_id === c.id && l.project_id === p.id);
+    const suggestion = suggestions.find(s => s.contact_id === c.id && s.project_id === p.id);
+    if (c.project_id === p.id) {
+      Object.assign(row, { fit: FIT_BY_CONFIDENCE[c.match_confidence] ?? LINKED_FIT, scored: true, linked: true, reason: c.match_reason || null, source: c.project_set_by === 'user' ? 'user' : 'scan' });
+    } else if (link) {
+      Object.assign(row, { fit: typeof link.fit === 'number' ? clamp(link.fit) : LINKED_FIT, scored: true, linked: true, reason: link.reason || null, source: 'scan' });
+    } else if (suggestion) {
+      const score = Number(suggestion.score) || 0;
+      Object.assign(row, { fit: clamp(score <= 1 ? score * 100 : score), scored: true, suggested: true, reason: suggestion.reason || null, source: 'scan' });
+    }
+    row.rel = relevance(row.fit, w);
+    row.ring = ring(row.rel);
+    row.cold = row.linked && row.fit >= 70 && w < 40;
+    return row;
+  }
+
+  // Everything the screens need, computed once per render.
+  function snapshot(now = Date.now()) {
+    const projects = source.projects(), links = source.links(), suggestions = source.suggestions();
+    const people = source.contacts().map(c => {
+      const w = warmth(c, now);
+      const rows = projects.map(p => projectRow(c, p, w, links, suggestions));
+      const placed = rows.filter(r => r.linked || r.suggested);
+      const best = placed.reduce((top, r) => (!top || r.rel > top.rel ? r : top), null);
+      return { contact: c, warmth: w, days: daysQuiet(c, now), rows, best, cold: c.stage !== 'not_relevant' && rows.some(r => r.cold), hidden: c.stage === 'not_relevant' };
+    });
+    const byId = new Map(people.map(x => [x.contact.id, x]));
+    return {
+      projects, people,
+      person: id => byId.get(id) || null,
+      // Linked people and suggestions for one project, nobody twice.
+      orbit: projectId => people.filter(x => !x.hidden).flatMap(x => {
+        const row = x.rows.find(r => r.project.id === projectId);
+        return row && (row.linked || row.suggested) ? [{ person: x, row }] : [];
+      }),
+    };
+  }
+
+  window.scoring = { source, FIT_BY_CONFIDENCE, LINKED_FIT, RING_LABEL, relevance, ring, daysQuiet, warmth, snapshot };
+})();
