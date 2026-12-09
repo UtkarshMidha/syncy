@@ -404,7 +404,138 @@ details.card > summary { min-height: 44px; display: flex; align-items: center; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
 </style>
-<link rel="stylesheet" href="premium-app.css">
+<link rel="stylesheet" href="premium-app.css?v=orbit-1">
+<style>
+.scan-cta svg.scan-plus { display: none; }
+/* Mobile scan circle lives in the page itself so it never depends on a separately cached stylesheet. */
+@media (max-width: 900px) {
+  /* Sits inside the bottom menu bar, in a gap between the tabs, so it never covers the list. */
+  .scan-dock { position: fixed; left: 50%; right: auto; bottom: calc(5px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 31; padding: 0; margin: 0; background: none; }
+  .scan-cta { width: 56px; height: 56px; padding: 0; gap: 0; border-radius: 50%; box-shadow: 0 4px 12px rgba(228, 96, 42, .28); }
+  .scan-cta svg { display: none; }
+  .scan-cta svg.scan-plus { display: block; width: 28px; height: 28px; }
+  body:has(.scan-dock) .tabbar > :nth-child(2) { margin-right: 76px; }
+  /* Keep the full accessible name while showing only the QR symbol on phones. */
+  .scan-cta span { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+</style>
+<style id="orbit-styles">
+/* Projects-first views: overview, orbit, relevance. App tokens only; orange is kept for "act now" and going cold. */
+.ob-wrap { max-width: 640px; }
+.ob-num, .ob-score, .ob-count { font-variant-numeric: tabular-nums; }
+.ob-hdr { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.ob-sp { flex: 1; }
+.ob-back { min-height: 44px; padding: 0 12px 0 0; color: var(--ink-2); font-size: 15px; display: inline-flex; align-items: center; gap: 4px; }
+.ob-back::before { content: "‹"; font-size: 24px; line-height: 1; margin-top: -3px; }
+.ob-count { font-size: 13px; color: var(--muted); }
+.icon-btn.ob-plus { background: var(--ink); color: #fbf8f3; box-shadow: none; font-size: 24px; line-height: 1; font-weight: 400; border-radius: 50%; }
+.ob-sec { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 22px 0 10px; }
+.ob-summary { display: flex; gap: 26px; margin: 4px 0 6px; }
+.ob-summary b { display: block; font-size: 24px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ob-summary span { font-size: 12.5px; color: var(--muted); }
+.ob-summary .hot b { color: var(--accent-ink); }
+.ob-pcard { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; align-items: center; width: 100%; margin: 0 0 10px; text-align: left; background: var(--card); border-radius: var(--radius); padding: 12px 14px; box-shadow: inset 0 0 0 1px var(--line); user-select: auto; -webkit-user-select: auto; }
+.ob-pcard h3 { margin: 0 0 3px; font-size: 15px; font-weight: 600; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.ob-goal { font-size: 12.5px; color: var(--muted); margin: 0 0 7px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ob-meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.ob-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; box-shadow: inset 0 0 0 1px var(--line-2); border-radius: 999px; padding: 2px 9px; color: var(--ink-2); white-space: nowrap; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ob-chip i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.ob-chip.cold { color: var(--accent-ink); background: var(--accent-soft); box-shadow: inset 0 0 0 1px rgba(168, 67, 26, .3); }
+.ob-chip.ai { color: var(--ai); box-shadow: inset 0 0 0 1px rgba(107, 79, 168, .3); }
+.ob-chip.none { color: var(--muted); }
+.ob-src { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); }
+.ob-src b { width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; font-size: 10px; font-weight: 600; color: #fff; background: var(--ink); flex: none; }
+.ob-src-phone b { background: var(--paper-2); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.ob-src-drive b { background: #1a73e8; }
+
+/* Orbit pager: horizontal swipe only, vertical scroll stays with the page. */
+.ob-dots { display: flex; justify-content: center; flex-wrap: wrap; }
+.ob-dots button { width: 22px; height: 44px; display: grid; place-items: center; padding: 0; }
+.ob-dots button::before { content: ""; width: 7px; height: 7px; border-radius: 4px; background: var(--line-2); transition: width .2s; }
+.ob-dots button[aria-current="true"] { width: 34px; }
+.ob-dots button[aria-current="true"]::before { width: 20px; background: var(--c, var(--ink)); }
+.ob-hint { text-align: center; font-size: 11.5px; color: var(--muted); margin: -8px 0 10px; }
+.ob-pager { overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; border-radius: 4px; }
+.ob-pager input, .ob-pager textarea { user-select: text; -webkit-user-select: text; }
+.ob-track { display: flex; align-items: flex-start; transition: transform .35s var(--ease-drawer); will-change: transform; }
+.ob-track.drag { transition: none; }
+.ob-slide { flex: 0 0 100%; min-width: 0; padding: 0 1px 2px; }
+.ob-slide h2 { margin: 0; font-size: 24px; letter-spacing: -.02em; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
+.ob-slide .ob-goal { font-size: 13px; margin: 4px 0 8px; -webkit-line-clamp: 3; }
+.ob-slide-meta { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; }
+.ob-slide-meta .linkbtn { min-height: 44px; font-size: 13px; }
+svg.ob-orbit { display: block; width: 100%; max-width: 350px; height: auto; margin: 10px auto 0; }
+.ob-orbit .bg { fill: var(--paper-2); }
+.ob-orbit .ring { fill: none; stroke: var(--line-2); }
+.ob-orbit .ring-label { font-size: 11px; fill: var(--muted); letter-spacing: .06em; text-transform: uppercase; paint-order: stroke; stroke: var(--paper-2); stroke-width: 4px; stroke-linejoin: round; }
+.ob-orbit .sun-t { font-size: 11px; font-weight: 600; fill: #fff; }
+.ob-dot { cursor: pointer; }
+.ob-dot text { font-size: 12px; font-weight: 600; pointer-events: none; }
+.ob-dot:focus { outline: none; }
+.ob-dot:focus-visible circle.body { stroke: var(--ink); stroke-width: 3; }
+.ob-halo { fill: none; stroke: var(--accent); stroke-width: 2; animation: ob-pulse 2.2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes ob-pulse { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(1.7); } }
+.ob-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; margin: 0 0 8px; text-align: left; background: var(--card); border-radius: var(--radius); padding: 11px 14px; box-shadow: inset 0 0 0 1px var(--line); }
+.ob-av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 600; background: var(--paper-2); color: var(--ink-2); flex: none; }
+.ob-av.cold { box-shadow: 0 0 0 2px var(--accent); }
+.ob-av.sug { background: #fff; color: var(--ai); box-shadow: inset 0 0 0 1.5px var(--ai); }
+.ob-row .t { min-width: 0; flex: 1; }
+.ob-row .t b { font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-row .t span { font-size: 12.5px; color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-score { font-size: 17px; font-weight: 600; flex: none; }
+.ob-go { font-size: 13px; color: var(--accent-ink); font-weight: 500; white-space: nowrap; flex: none; }
+.ob-empty { text-align: center; color: var(--muted); font-size: 14px; padding: 18px 10px 6px; }
+
+/* Contacts */
+.ob-search { margin: 0 0 4px; }
+.ob-seg { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin: 8px 0 6px; }
+.ob-seg button { min-height: 44px; padding: 0; color: var(--muted); font-size: 14px; }
+.ob-seg button[aria-pressed="true"] { color: var(--ink); font-weight: 500; box-shadow: 0 2px 0 var(--ink); }
+.ob-chips { margin-top: 6px; display: flex; gap: 6px; min-width: 0; overflow: hidden; }
+.ob-chips > * { flex: 0 1 auto; }
+.person .ob-score { align-self: center; }
+#contactRows .person[hidden], #contactNone[hidden] { display: none; }
+
+/* Contact: relevance across projects */
+.ob-best { margin: 16px 0 0; border-radius: var(--radius); padding: 12px 14px; color: #fff; display: flex; align-items: center; gap: 12px; }
+.ob-best b { font-size: 30px; letter-spacing: -.03em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ob-best span { font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; min-width: 0; }
+.ob-best strong { font-weight: 600; }
+.ob-best.none { background: var(--paper-2); color: var(--ink-2); }
+svg.ob-radar { display: block; width: 100%; max-width: 460px; height: auto; margin: 4px auto 0; }
+.ob-radar .grid { fill: none; stroke: var(--line-2); }
+.ob-radar .axis { stroke: var(--line); }
+.ob-radar .lbl { font-size: 12px; fill: var(--ink-2); font-weight: 500; }
+.ob-radar .val { font-size: 11.5px; fill: var(--muted); }
+.ob-radar .shape { fill: rgba(28, 25, 22, .07); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+.ob-radar .warm { fill: none; stroke: var(--live); stroke-width: 1.2; stroke-dasharray: 3 4; }
+.ob-legend { display: flex; gap: 6px 14px; justify-content: center; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+.ob-legend i { display: inline-block; width: 16px; height: 0; border-top: 1.6px solid var(--ink); vertical-align: middle; margin-right: 5px; }
+.ob-legend i.w { border-top: 1.2px dashed var(--live); }
+.ob-prow { margin: 0 0 8px; background: var(--card); border-radius: var(--radius); padding: 12px 14px; box-shadow: inset 0 0 0 1px var(--line); }
+.ob-prow .top { display: flex; align-items: center; gap: 8px; }
+.ob-prow .top b { font-weight: 600; font-size: 14px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ob-prow .top .n { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ob-prow .bar { height: 5px; border-radius: 3px; background: var(--paper-2); margin: 8px 0; overflow: hidden; }
+.ob-prow .bar i { display: block; height: 100%; border-radius: 3px; }
+.ob-prow .why { font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
+.ob-prow .foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.ob-prow.low { opacity: .6; }
+.ob-pdot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+
+/* New project */
+.ob-conn { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
+.ob-conn button { display: flex; align-items: center; gap: 8px; min-height: 48px; box-shadow: inset 0 0 0 1px var(--line-2); background: var(--card); border-radius: 12px; padding: 8px 12px; font-size: 14px; text-align: left; line-height: 1.2; }
+.ob-conn button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
+.ob-conn button:disabled { cursor: default; color: var(--muted); background: transparent; }
+.ob-conn small { display: block; font-size: 11.5px; color: var(--muted); }
+.ob-conn .ob-src b { width: 20px; height: 20px; font-size: 12px; }
+.ob-note { font-size: 12px; color: var(--muted); margin: 6px 0 16px; }
+@media (prefers-reduced-motion: reduce) {
+  .ob-halo { animation: none !important; opacity: .8; }
+  .ob-track { transition: none !important; }
+}
+</style>
 </head>
 <body>
 
@@ -619,6 +750,7 @@ function freshUi() {
     contactId: null, draft: null, from: null,
     noteMode: 'voice', noteText: '', rec: { status: 'idle', secs: 0, words: 0 },
     justScanned: null, projForm: null, evConfirm: null,
+    orbitId: null, contactSort: 'rel', detailFrom: null, newConn: null,
   };
 }
 function setActiveEvent(id) {
@@ -692,6 +824,7 @@ const ICONS = {
   today: '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
   contacts: '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.4 0 4 1.6 4.6 4.5"/></svg>',
   projects: '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  scanPlus: '<svg class="scan-plus" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V5.5A2.5 2.5 0 0 1 5.5 3H8M16 3h2.5A2.5 2.5 0 0 1 21 5.5V8M21 16v2.5a2.5 2.5 0 0 1-2.5 2.5H16M8 21H5.5A2.5 2.5 0 0 1 3 18.5V16M12 8v8M8 12h8"/></svg>',
   qr: '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>',
   mic: '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/></svg>',
   note: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3.5h8l4 4V20a1 1 0 0 1-1 1H7a2 2 0 0 1-2-2V5.5a2 2 0 0 1 2-2Z"/><path d="M14 3.5v5h5M8.5 13h7M8.5 17h7"/></svg>',
@@ -709,6 +842,7 @@ function captureNavigationState(key = currentNavigationKey || history.state?.key
     noteMode: ui.noteMode, noteText: ui.noteText,
     rec: { status: ui.rec.status === 'recording' ? 'transcribing' : ui.rec.status, secs: ui.rec.secs, words: ui.rec.words },
     justScanned: ui.justScanned, projForm: ui.projForm,
+    orbitId: ui.orbitId, contactSort: ui.contactSort, detailFrom: ui.detailFrom, newConn: ui.newConn,
     evConfirm: ui.evConfirm, editUrl: ui.editUrl, error: ui.error,
     fields: [...document.querySelectorAll('#screen input, #screen textarea, #screen select')].map(el => ({
       id: el.id, value: el.value, checked: 'checked' in el ? el.checked : undefined,
@@ -760,7 +894,7 @@ function restoreNavigationState(snapshot) {
   if (snapshot && ['note', 'processing', 'review', 'saved', 'detail'].includes(snapshot.screen) && !db.get('contacts', snapshot.contactId)) {
     snapshot = { ...snapshot, screen: ['today', 'contacts', 'projects'].includes(snapshot.tab) ? snapshot.tab : 'today', contactId: null, draft: null };
   }
-  if (!snapshot || !['today', 'contacts', 'projects', 'scan', 'note', 'processing', 'review', 'saved', 'detail'].includes(snapshot.screen)) return;
+  if (!snapshot || !['today', 'contacts', 'projects', 'orbit', 'newproject', 'scan', 'note', 'processing', 'review', 'saved', 'detail'].includes(snapshot.screen)) return;
   currentNavigationKey = snapshot.key || history.state?.key || crypto.randomUUID();
   if (ui.screen === 'scan' && snapshot.screen !== 'scan') stopCameraScan();
   clearTimers();
@@ -772,6 +906,7 @@ function restoreNavigationState(snapshot) {
     noteMode: snapshot.noteMode || 'voice', noteText: snapshot.noteText || '',
     rec: snapshot.rec || { status: 'idle', secs: 0, words: 0 },
     justScanned: snapshot.justScanned || null, projForm: snapshot.projForm || null,
+    orbitId: snapshot.orbitId || null, contactSort: snapshot.contactSort || 'rel', detailFrom: snapshot.detailFrom || null, newConn: snapshot.newConn || null,
     evConfirm: snapshot.evConfirm || null, editUrl: Boolean(snapshot.editUrl), error: snapshot.error || null,
   });
   setActiveEvent(ui.eventId);
@@ -800,12 +935,16 @@ function render() {
   if (['note', 'processing', 'review', 'saved', 'detail'].includes(ui.screen) && !db.get('contacts', ui.contactId || ui.draft?.id)) {
     ui.screen = ui.tab; ui.contactId = null; ui.draft = null;
   }
+  scoreCache = null;
+  if (ui.screen === 'orbit' && !projects().some(p => p.id === ui.orbitId)) { ui.screen = 'projects'; ui.projForm = null; }
   const el = document.getElementById('screen');
   const screenChanged = el.dataset.screen && el.dataset.screen !== ui.screen;
+  const typed = ui.screen === 'newproject' && !screenChanged ? ['pName', 'pDesc'].map(id => document.getElementById(id)?.value) : null;
   el.dataset.screen = ui.screen;
   const flow = ['scan', 'note', 'processing', 'review', 'saved', 'detail'].includes(ui.screen);
   el.className = 'screen' + (ui.screen === 'scan' ? ' dark' : '') + (flow ? ' flow' : '');
   el.innerHTML = SCREENS[ui.screen]();
+  typed?.forEach((value, i) => { const input = document.getElementById(['pName', 'pDesc'][i]); if (input && value != null) input.value = value; });
   if (screenChanged && el.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 190, easing: 'cubic-bezier(.23, 1, .32, 1)' });
   }
@@ -855,22 +994,249 @@ function personRow(c, assignable) {
     </div>${right ? `<span class="row-end">${right}</span>` : ''}</div>`;
 }
 
+// ---------- projects-first: orbit, relevance, spider chart ----------
+// All numbers come from scoring.snapshot() (data.js); nothing here knows where a score is stored.
+let scoreCache = null;
+const scores = () => scoreCache || (scoreCache = scoring.snapshot());
+const shortName = p => { const s = (p.name.split(':')[0] || p.name).trim(); return s.length > 18 ? `${s.slice(0, 17).trimEnd()}…` : s; };
+const isNotionProject = p => Boolean(p.external_id) && (p.external_source || 'notion') === 'notion';
+const srcTag = p => (isNotionProject(p)
+  ? '<span class="ob-src ob-src-notion"><b>N</b>Notion</span>'
+  : '<span class="ob-src ob-src-phone"><b>✎</b>Made on phone</span>');
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const SOURCE_CHIP = { scan: 'From your scan', user: 'Set by you' };
+const rowWhy = r => r.row.reason || r.person.contact.next_step || [r.person.contact.role, r.person.contact.company].filter(Boolean).join(' · ') || 'In this project';
+function wrapWords(text, max, lines) {
+  const out = [''];
+  for (const w of String(text).split(/\s+/).filter(Boolean)) {
+    const cur = out[out.length - 1];
+    if (!cur) out[out.length - 1] = w; else if (`${cur} ${w}`.length <= max) out[out.length - 1] = `${cur} ${w}`; else out.push(w);
+  }
+  const cut = out.slice(0, lines).map(l => (l.length > max ? `${l.slice(0, max - 1)}…` : l));
+  if (out.length > lines && !cut[lines - 1].endsWith('…')) cut[lines - 1] += '…';
+  return cut;
+}
+
+function miniOrbit(p, rows) {
+  const col = projColor(p);
+  const dots = rows.map((r, i) => {
+    const rad = 6 + (100 - r.row.rel) * .26, a = i * 2.4;
+    const stroke = r.row.cold ? 'stroke:var(--accent);stroke-width:1.6' : r.row.suggested ? 'stroke:var(--ai);stroke-width:1' : '';
+    return `<circle cx="${(32 + rad * Math.cos(a)).toFixed(1)}" cy="${(32 + rad * Math.sin(a)).toFixed(1)}" r="3.4" style="fill:${r.row.suggested ? '#fff' : col};fill-opacity:${r.row.suggested ? 1 : (.25 + .75 * r.person.warmth / 100).toFixed(2)};${stroke}"/>`;
+  }).join('');
+  return `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><circle cx="32" cy="32" r="31" style="fill:var(--paper-2)"/><circle cx="32" cy="32" r="19" fill="none" style="stroke:var(--line-2)" stroke-dasharray="1.5 2.5"/><circle cx="32" cy="32" r="6" style="fill:${col}"/>${dots}</svg>`;
+}
+
+// Dot size = fit, colour strength = warmth, orange halo = going cold, dashed outline = suggested.
+function orbitSvg(p, rows) {
+  const C = 200, n = rows.length, gap = 1.0, col = projColor(p); // `gap` radians stay free at 12 o'clock for the ring labels
+  const scale = n > 9 ? Math.max(.6, Math.sqrt(9 / n)) : 1;
+  const BAND = { inner: [58, 80], middle: [92, 126], outer: [140, 176] };
+  const dots = [...rows].sort((a, b) => a.person.days - b.person.days).map((r, i) => {
+    const [lo, hi] = BAND[r.row.ring];
+    const rad = Math.max(lo, Math.min(hi, 38 + (100 - r.row.rel) * 1.55 + (n > 6 ? (i % 2 ? 9 : -9) : 0)));
+    const ang = -Math.PI / 2 + gap / 2 + (n > 1 ? i / (n - 1) : .5) * (Math.PI * 2 - gap);
+    const x = (C + rad * Math.cos(ang)).toFixed(1), y = (C + rad * Math.sin(ang)).toFixed(1);
+    const dr = ((11 + r.row.fit / 12) * scale).toFixed(1), c = r.person.contact, label = personLabel(c);
+    const body = r.row.suggested ? 'fill:#fff;stroke:var(--ai);stroke-width:1.6;stroke-dasharray:4 3' : `fill:${col};fill-opacity:${(.22 + .78 * r.person.warmth / 100).toFixed(2)}`;
+    const ink = r.row.suggested ? 'var(--ai)' : r.person.warmth >= 45 ? '#fff' : 'var(--ink)';
+    return `<g class="ob-dot" tabindex="0" role="button" aria-label="${esc(label)}, relevance ${r.row.rel}${r.row.cold ? ', going cold' : ''}${r.row.suggested ? ', suggested' : ''}" onclick="orbitTap('${c.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openContact('${c.id}')}">
+      ${r.row.cold ? `<circle class="ob-halo" cx="${x}" cy="${y}" r="${+dr + 4}"/><circle cx="${x}" cy="${y}" r="${+dr + 4}" fill="none" style="stroke:var(--accent);stroke-width:2"/>` : ''}
+      <circle class="body" cx="${x}" cy="${y}" r="${dr}" style="${body}"/>
+      <text x="${x}" y="${(+y + 4.5).toFixed(1)}" text-anchor="middle" style="fill:${ink};font-size:${Math.round(12 * scale)}px">${esc(initials(label))}</text></g>`;
+  }).join('');
+  const words = wrapWords(shortName(p), 10, 3);
+  return `<svg class="ob-orbit" viewBox="0 0 400 400" role="group" aria-label="Orbit for ${esc(p.name)}: ${plural(n, 'person', 'people')}">
+    <circle class="bg" cx="${C}" cy="${C}" r="194"/><circle class="ring" cx="${C}" cy="${C}" r="194"/>
+    <circle class="ring" cx="${C}" cy="${C}" r="131" stroke-dasharray="2 5"/>
+    <circle cx="${C}" cy="${C}" r="84" fill="#fff" fill-opacity=".6"/><circle class="ring" cx="${C}" cy="${C}" r="84" stroke-dasharray="2 5"/>
+    <text class="ring-label" x="${C}" y="${C - 64}" text-anchor="middle">Act now</text>
+    <text class="ring-label" x="${C}" y="${C - 110}" text-anchor="middle">Keep warm</text>
+    <text class="ring-label" x="${C}" y="${C - 172}" text-anchor="middle">Background</text>
+    <circle cx="${C}" cy="${C}" r="36" style="fill:${col}"/>
+    ${words.map((w, i) => `<text class="sun-t" x="${C}" y="${C + 4 + (i - (words.length - 1) / 2) * 13}" text-anchor="middle">${esc(w)}</text>`).join('')}
+    ${dots}</svg>`;
+}
+
+function orbitRow(r, p, kind) {
+  const c = r.person.contact, label = personLabel(c);
+  const av = kind === 'cold' ? '<span class="ob-av cold">' : r.row.suggested ? '<span class="ob-av sug">' : `<span class="ob-av" style="background:${projColor(p)};color:#fff">`;
+  const lead = kind === 'cold' ? `${plural(r.person.days, 'day', 'days')} quiet · ` : r.row.suggested ? 'Suggested · ' : '';
+  return `<button type="button" class="ob-row" onclick="orbitTap('${c.id}')">${av}${esc(initials(label))}</span>
+    <span class="t"><b>${esc(label)}</b><span>${lead}${esc(rowWhy(r))}</span></span>
+    ${kind === 'cold' ? `<span class="ob-go">${c.follow_up_draft ? 'Draft' : 'Open'}</span>` : `<span class="ob-score">${r.row.rel}</span>`}</button>`;
+}
+
+function orbitSlide(p, active) {
+  const rows = scores().orbit(p.id);
+  const cold = rows.filter(r => r.row.cold).sort((a, b) => b.row.fit - a.row.fit).slice(0, 3);
+  const top = rows.filter(r => !r.row.cold).sort((a, b) => b.row.rel - a.row.rel).slice(0, 4);
+  const head = ui.projForm === p.id ? projectFormHtml(p) : `<h2>${esc(p.name)}</h2>${p.description ? `<p class="ob-goal">${esc(p.description)}</p>` : ''}
+    <div class="ob-slide-meta">${srcTag(p)}<button type="button" class="linkbtn" onclick="ui.projForm='${p.id}';render()">Edit</button><button type="button" class="linkbtn" onclick="deleteProject('${p.id}')">Delete</button></div>`;
+  return `<div class="ob-slide" data-pid="${p.id}" aria-hidden="${!active}" ${active ? '' : 'inert'}>${head}
+    ${orbitSvg(p, rows)}
+    ${rows.length ? '' : '<p class="ob-empty">Nobody here yet. Scan someone at your next event and Syncy will place them.</p>'}
+    ${cold.length ? `<div class="ob-sec">Going cold · message this week</div>${cold.map(r => orbitRow(r, p, 'cold')).join('')}` : ''}
+    ${top.length ? `<div class="ob-sec">Most relevant now</div>${top.map(r => orbitRow(r, p, 'top')).join('')}` : ''}</div>`;
+}
+
+function openOrbit(id) { ui.orbitId = id; ui.projForm = null; go('orbit'); }
+function openNewProject() { ui.newConn = null; go('newproject'); }
+function detailBack() { if (ui.detailFrom === 'orbit' && projects().some(p => p.id === ui.orbitId)) go('orbit'); else go(ui.tab); }
+let orbitDragged = false;
+function orbitTap(id) { if (!orbitDragged) openContact(id); }
+const orbitIndex = () => Math.max(0, projects().findIndex(p => p.id === ui.orbitId));
+// Moves the pager in place (no re-render) so the slide can animate; Back still returns to Projects.
+function setOrbit(i) {
+  const list = projects();
+  if (!list.length) return;
+  i = Math.max(0, Math.min(list.length - 1, i));
+  ui.orbitId = list[i].id;
+  const track = document.getElementById('obTrack');
+  if (!track) { render(); return; }
+  track.style.transform = `translateX(${-i * 100}%)`;
+  [...track.children].forEach((el, k) => { el.setAttribute('aria-hidden', String(k !== i)); el.inert = k !== i; });
+  const dots = document.getElementById('obDots');
+  if (dots) { dots.style.setProperty('--c', projColor(list[i])); [...dots.children].forEach((b, k) => b.setAttribute('aria-current', String(k === i))); }
+  const count = document.getElementById('obCount');
+  if (count) count.textContent = `${i + 1} / ${list.length}`;
+  saveNavigationState();
+}
+function bindOrbitSwipe() {
+  const pager = document.getElementById('obPager'), track = document.getElementById('obTrack');
+  if (!pager || !track) return;
+  const typing = e => e.target.closest?.('input, textarea, select');
+  let x0 = null, y0 = 0, dx = 0, horiz = null, id = null;
+  pager.addEventListener('pointerdown', e => { if (typing(e)) return; x0 = e.clientX; y0 = e.clientY; dx = 0; horiz = null; id = e.pointerId; });
+  pager.addEventListener('pointermove', e => {
+    if (x0 === null || e.pointerId !== id) return;
+    dx = e.clientX - x0; const dy = e.clientY - y0;
+    if (horiz === null && Math.hypot(dx, dy) > 8) { horiz = Math.abs(dx) > Math.abs(dy); if (horiz) { try { pager.setPointerCapture(id); } catch {} track.classList.add('drag'); } }
+    if (horiz) {
+      const i = orbitIndex(), edge = (i === 0 && dx > 0) || (i === projects().length - 1 && dx < 0) ? .35 : 1; // rubber-band at the ends
+      track.style.transform = `translateX(calc(${-i * 100}% + ${dx * edge}px))`;
+    }
+  });
+  const end = () => {
+    if (x0 === null) return;
+    x0 = null; track.classList.remove('drag');
+    if (!horiz) return;
+    orbitDragged = Math.abs(dx) > 8; setTimeout(() => { orbitDragged = false; }, 60);
+    const i = orbitIndex();
+    if (Math.abs(dx) > 60) setOrbit(i + (dx < 0 ? 1 : -1)); else track.style.transform = `translateX(${-i * 100}%)`;
+  };
+  pager.addEventListener('pointerup', end);
+  pager.addEventListener('pointercancel', end);
+  pager.addEventListener('keydown', e => {
+    if (typing(e) || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+    e.preventDefault();
+    setOrbit(orbitIndex() + (e.key === 'ArrowRight' ? 1 : -1));
+    pager.focus();
+  });
+}
+
+// Contacts tab row: most relevant project chip and score.
+function relRow(x, sort, selecting) {
+  const c = x.contact, b = x.hidden ? null : x.best, ev = event(c.event_id), label = personLabel(c);
+  const checked = selecting && ui.sel.includes(c.id);
+  const act = selecting ? `toggleSel('${c.id}')` : `openContact('${c.id}')`;
+  const chip = b ? `<span class="ob-chip"><i style="background:${projColor(b.project)}"></i>${esc(shortName(b.project))}${b.suggested ? ' · suggested' : ''}</span>` : `<span class="ob-chip none">${x.hidden ? 'Not relevant' : 'No project yet'}</span>`;
+  const second = c.status === 'captured' ? '<span class="ob-chip cold">Needs a note</span>'
+    : x.cold ? '<span class="ob-chip cold">going cold</span>'
+    : sort === 'recent' ? `<span class="ob-chip">${x.days ? `${plural(x.days, 'day', 'days')} ago` : 'today'}</span>`
+    : ev ? `<span class="ob-chip">${esc(ev.name)}</span>` : '';
+  return `<div class="card person${checked ? ' selected' : ''}" role="button" tabindex="0" data-q="${esc([label, c.role, c.company, ev?.name, b?.project.name].filter(Boolean).join(' ').toLowerCase())}" aria-label="${esc(label)}${b ? `, ${esc(shortName(b.project))}, relevance ${b.rel}` : ''}" onclick="${act}" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();${act}}">
+    ${selecting ? `<span class="sel-dot">${checked ? '✓' : ''}</span>` : ''}
+    ${avatar(c.name)}
+    <div class="meta">
+      <div class="name">${esc(label)} ${srcBadge(c.source, c.profile_url)}</div>
+      ${c.role || c.company ? `<div class="role">${esc([c.role, c.company].filter(Boolean).join(' · '))}</div>` : ''}
+      <div class="ob-chips">${chip}${second}</div>
+    </div>${b ? `<span class="ob-score">${b.rel}</span>` : ''}</div>`;
+}
+function setContactSort(sort) { ui.contactSort = sort; render(); }
+function filterContacts(q) {
+  const needle = String(q || '').trim().toLowerCase();
+  let shown = 0;
+  document.querySelectorAll('#contactRows .person').forEach(el => { const hit = !needle || el.dataset.q.includes(needle); el.hidden = !hit; if (hit) shown++; });
+  const none = document.getElementById('contactNone');
+  if (none) none.hidden = shown > 0;
+}
+
+// Spider chart: one axis per active project (top 8 by relevance when there are more), relevance per axis,
+// dashed inner line = the warmth part (0.4 × warmth).
+function radarSvg(x, rows) {
+  const n = rows.length, C = 170, R = 100, best = x.best;
+  const pt = (i, v) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [C + R * v / 100 * Math.cos(a), C + R * v / 100 * Math.sin(a)]; };
+  const poly = vals => vals.map((v, i) => pt(i, v).map(k => k.toFixed(1)).join(',')).join(' ');
+  const grid = [25, 50, 75, 100].map(g => `<polygon class="grid" points="${poly(rows.map(() => g))}"/>`).join('');
+  const axes = rows.map((_, i) => { const [ax, ay] = pt(i, 100); return `<line class="axis" x1="${C}" y1="${C}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}"/>`; }).join('');
+  const labels = rows.map((r, i) => {
+    const [lx, ly] = pt(i, 122), anchor = Math.abs(lx - C) < 8 ? 'middle' : lx > C ? 'start' : 'end', top = r === best;
+    return `<text class="lbl" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" ${top ? `style="fill:${projColor(r.project)};font-weight:600"` : ''}>${esc(shortName(r.project))}</text>
+      <text class="val" x="${lx.toFixed(1)}" y="${(ly + 14).toFixed(1)}" text-anchor="${anchor}">${r.scored ? r.rel : '–'}</text>`;
+  }).join('');
+  const dots = rows.map((r, i) => { const [vx, vy] = pt(i, r.rel); return `<circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="${r === best ? 6 : 4}" style="fill:${r.scored ? projColor(r.project) : 'var(--paper-2)'};stroke:${r.scored ? '#fff' : 'var(--line-2)'};stroke-width:1.5"/>`; }).join('');
+  return `<svg class="ob-radar" viewBox="-80 10 500 320" role="img" aria-label="Relevance for ${esc(personLabel(x.contact))}: ${esc(rows.map(r => `${shortName(r.project)} ${r.scored ? r.rel : 'not scored yet'}`).join(', '))}">
+    ${grid}${axes}
+    <polygon class="warm" points="${poly(rows.map(() => 0.4 * x.warmth))}"/>
+    <polygon class="shape" points="${poly(rows.map(r => r.rel))}"/>
+    ${dots}${labels}</svg>`;
+}
+function relevanceBlock(c) {
+  const x = scores().person(c.id);
+  if (!x || !x.rows.length) return '';
+  const ranked = [...x.rows].sort((a, b) => (b.scored - a.scored) || b.rel - a.rel), best = x.best;
+  const axisSet = new Set(ranked.slice(0, 8));
+  const axes = x.rows.filter(r => axisSet.has(r)); // keep the Projects order around the chart
+  const accept = scoring.source.acceptSuggestion;
+  return `
+    ${best ? `<div class="ob-best" style="background:${projColor(best.project)}"><b>${best.rel}</b><span>Most relevant for<br><strong>${esc(best.project.name)}</strong></span></div>`
+      : '<div class="ob-best none"><span>Not placed in a project yet. Pick one under Edit and Syncy will score it.</span></div>'}
+    ${x.rows.length >= 3 ? `<div class="ob-sec">Relevance across your projects</div>${radarSvg(x, axes)}
+      <div class="ob-legend"><span><i></i>Relevance per project</span><span><i class="w"></i>Warmth part (${Math.round(0.4 * x.warmth)})</span></div>` : ''}
+    <div class="ob-sec">Why</div>
+    ${ranked.map(r => `<div class="ob-prow${r.scored ? '' : ' low'}"><div class="top"><span class="ob-pdot" style="background:${projColor(r.project)}"></span><b>${esc(r.project.name)}</b><span class="n">${r.scored ? r.rel : '–'}</span></div>
+      <div class="bar"><i style="width:${r.scored ? r.rel : 0}%;background:${projColor(r.project)}"></i></div>
+      <div class="why">${r.scored ? esc(r.reason || (r.suggested ? 'Suggested by Syncy.' : 'Linked to this project.')) : 'Not scored yet'}</div>
+      ${r.scored ? `<div class="foot"><span class="ob-chip">${SOURCE_CHIP[r.source] || SOURCE_CHIP.scan}</span><span class="ob-src">fit ${r.fit}</span>
+        ${r.suggested ? (accept ? `<span class="ob-sp"></span><button type="button" class="btn btn-sm btn-primary" onclick="scoring.source.acceptSuggestion('${c.id}','${r.project.id}');render()">Add to project</button>` : '<span class="ob-src">· suggested</span>') : '<span class="ob-src">· in this project</span>'}</div>` : ''}</div>`).join('')}`;
+}
+
+function notionPanelHtml() {
+  return `<div class="card projects-import" style="margin:0 0 12px">
+    <p class="muted small" style="margin-top:0">Connect a workspace, choose a shared Notion projects database, and copy its projects into Syncy.</p>
+    ${notionUi.connected ? `<div class="muted small" style="margin-bottom:10px">Connected${notionUi.workspace ? ` to ${esc(notionUi.workspace)}` : ''} · Notion access stays private to your account</div>
+      <button class="btn" onclick="loadNotionSources()" ${notionUi.busy ? 'disabled' : ''}>Choose database</button>
+      ${notionUi.sources.length ? `<label class="field"><span>Projects database</span><select class="edit" id="notionSource" onchange="notionUi.selected=this.value">${notionUi.sources.map(source => `<option value="${esc(source.id)}" ${source.id === notionUi.selected ? 'selected' : ''}>${esc(source.title)}</option>`).join('')}</select></label>
+        <button class="btn btn-primary btn-block" style="margin-top:10px" onclick="importNotionProjects()" ${notionUi.busy ? 'disabled' : ''}>${notionUi.busy ? 'Importing…' : 'Import projects'}</button>` : ''}
+      <button class="linkbtn" style="margin:10px 0 0 10px" onclick="connectNotion()" ${notionUi.busy ? 'disabled' : ''}>Reconnect</button>`
+      : `<button class="btn btn-primary" onclick="connectNotion()" ${notionUi.busy ? 'disabled' : ''}>${notionUi.busy ? 'Connecting…' : 'Connect Notion'}</button>`}
+    ${notionUi.message ? `<div class="muted small" role="status" style="margin-top:10px">${esc(notionUi.message)}</div>` : ''}
+  </div>`;
+}
+
 const SCREENS = {
   today() {
     return ui.eventId ? eventHome() : eventPicker();
   },
 
   contacts() {
-    const all = db.list('contacts');
-    const groups = projects().map(p => ({ p, list: all.filter(c => c.project_id === p.id) }));
-    const none = all.filter(c => !c.project_id);
-    const selecting = Array.isArray(ui.sel);
+    const s = scores(), sort = ui.contactSort || 'rel', selecting = Array.isArray(ui.sel);
+    const rank = x => (x.hidden ? -2 : x.best?.rel ?? -1);
+    const byRel = (a, b) => rank(b) - rank(a) || String(b.contact.scanned_at || '').localeCompare(String(a.contact.scanned_at || ''));
+    const people = sort === 'cold' ? [...s.people.filter(x => x.cold).sort(byRel), ...s.people.filter(x => !x.cold).sort(byRel)]
+      : sort === 'recent' ? [...s.people].sort((a, b) => String(b.contact.scanned_at || '').localeCompare(String(a.contact.scanned_at || '')))
+      : [...s.people].sort(byRel);
+    const cold = s.people.filter(x => x.cold).length;
     return `
       <div class="title" style="display:flex;align-items:center;justify-content:space-between">Contacts
         <span style="display:flex;align-items:center;gap:8px"><button class="linkbtn" onclick="toggleSelectMode()">${selecting ? 'Done' : 'Select'}</button>${gearBtn()}</span></div>
-      ${selecting ? '<p class="sub">Tap the contacts to move, then choose a project below.</p>' : ''}
-      ${groups.map(g => contactGroup(g.p.id, `${projTag(g.p)} ${esc(g.p.name)} <span class="n">${g.list.length}</span>`, g.list, 'No one yet')).join('')}
-      ${contactGroup('', `No project yet <span class="n">${none.length}</span>`, none, 'Everyone is assigned')}
+      <p class="sub">${selecting ? 'Tap the contacts to move, then choose a project below.' : `${plural(people.length, 'person', 'people')} · ${cold} going cold`}</p>
+      <input class="edit ob-search" id="cSearch" type="search" placeholder="Search people, companies, events" aria-label="Search contacts" oninput="filterContacts(this.value)">
+      <div class="ob-seg" role="group" aria-label="Sort contacts">${[['rel', 'Most relevant'], ['cold', 'Going cold'], ['recent', 'Recent']].map(([k, l]) => `<button type="button" aria-pressed="${sort === k}" onclick="setContactSort('${k}')">${l}</button>`).join('')}</div>
+      <div id="contactRows">${people.length ? people.map(x => relRow(x, sort, selecting)).join('') : '<div class="empty">Nobody yet. Scan the first QR code.</div>'}</div>
+      <div class="empty" id="contactNone" hidden>No one matches that search.</div>
       ${selecting && ui.sel.length ? `<div class="card assignbar">
         <div class="small" style="font-weight:650">${ui.sel.length} selected → assign to</div>
         <div class="pchips" style="margin-top:8px">
@@ -879,43 +1245,57 @@ const SCREENS = {
   },
 
   projects() {
-    const all = db.list('contacts');
-    return `
-      <div class="title" style="display:flex;align-items:center;justify-content:space-between">Your projects ${gearBtn()}</div>
-      <p class="sub small">Syncy matches everyone you meet to these.</p>
-      ${projects().map(p => {
-        if (ui.projForm === p.id) return projectFormHtml(p);
-        const list = all.filter(c => c.project_id === p.id);
-        return `<div class="card proj-card display" role="button" tabindex="0" aria-label="${esc(p.name)}: ${list.length} ${list.length === 1 ? 'contact' : 'contacts'}, show them"
-          onclick="if(!event.target.closest('.proj-action'))openProjectContacts('${p.id}')" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openProjectContacts('${p.id}')}">
-          <div class="ph">${projThumb(p)}<span style="flex:1;min-width:0">${esc(p.name)}</span>
-            <span class="proj-actions"><button class="proj-action" type="button" aria-label="Edit ${esc(p.name)}" title="Edit project" onclick="ui.projForm='${p.id}';render()"><svg viewBox="0 0 24 24"><path d="m4 16.5-.8 4.3 4.3-.8L19 8.5 15.5 5 4 16.5Z"/><path d="m13.8 6.7 3.5 3.5"/></svg></button>
-            <button class="proj-action delete" type="button" aria-label="Delete ${esc(p.name)}" title="Delete project" onclick="deleteProject('${p.id}')"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg></button></span></div>
-          <div class="goal">${esc(p.description)}</div>
-          <div class="faces">${list.length
-            ? `${list.slice(0, 3).map(c => `<span class="face" style="background:${color(c.name)}">${esc((String(c.name || '?').trim()[0] || '?').toUpperCase())}</span>`).join('')}${list.length > 3 ? `<span class="face face-more">+${list.length - 3}</span>` : ''}<span class="muted small" style="margin-left:10px">${list.length} ${list.length === 1 ? 'contact' : 'contacts'}</span>`
-            : '<span class="muted small">No contacts yet</span>'}</div>
-        </div>`;
-      }).join('')}
-      <details class="card" ${projects().length ? '' : 'open'}>
-        <summary>Add a project</summary>
-        <label class="field"><span>Name</span><input class="edit" id="pName" placeholder="e.g. Find a UX designer partner"></label>
-        <label class="field"><span>What are you looking for?</span><textarea class="edit" id="pDesc" rows="3" placeholder="One or two sentences. The AI matches contacts against this."></textarea></label>
-        <label class="field"><span>Icon</span><input class="edit" id="pEmoji" maxlength="4" value="📌" placeholder="No icon"></label>
-        ${emojiPickerHtml('pEmoji', '📌')}
-        <button class="btn btn-primary btn-block" style="margin-top:12px" onclick="addProject()">Add project</button>
-      </details>
-      <details class="card projects-import" style="margin-top:10px" ${notionUi.connected || notionUi.busy || notionUi.message ? 'open' : ''}>
-        <summary>Import from Notion</summary>
-        <p class="muted small">Connect a workspace, choose a shared Notion projects database, and copy its projects into Syncy.</p>
-        ${notionUi.connected ? `<div class="muted small" style="margin-bottom:10px">Connected${notionUi.workspace ? ` to ${esc(notionUi.workspace)}` : ''} · Notion access stays private to your account</div>
-          <button class="btn" onclick="loadNotionSources()" ${notionUi.busy ? 'disabled' : ''}>Choose database</button>
-          ${notionUi.sources.length ? `<label class="field"><span>Projects database</span><select class="edit" id="notionSource" onchange="notionUi.selected=this.value">${notionUi.sources.map(source => `<option value="${esc(source.id)}" ${source.id === notionUi.selected ? 'selected' : ''}>${esc(source.title)}</option>`).join('')}</select></label>
-            <button class="btn btn-primary btn-block" style="margin-top:10px" onclick="importNotionProjects()" ${notionUi.busy ? 'disabled' : ''}>${notionUi.busy ? 'Importing…' : 'Import projects'}</button>` : ''}
-          <button class="linkbtn" style="margin:10px 0 0 10px" onclick="connectNotion()" ${notionUi.busy ? 'disabled' : ''}>Reconnect</button>`
-          : `<button class="btn btn-primary" onclick="connectNotion()" ${notionUi.busy ? 'disabled' : ''}>${notionUi.busy ? 'Connecting…' : 'Connect Notion'}</button>`}
-        ${notionUi.message ? `<div class="muted small" role="status" style="margin-top:10px">${esc(notionUi.message)}</div>` : ''}
-      </details>`;
+    const list = projects(), s = scores();
+    let act = 0, cold = 0;
+    const cards = list.map(p => {
+      const rows = s.orbit(p.id), linked = rows.filter(r => !r.row.suggested);
+      const k = rows.filter(r => r.row.cold).length, sug = rows.length - linked.length;
+      act += linked.filter(r => r.row.ring === 'inner').length; cold += k;
+      return `<button type="button" class="ob-pcard" onclick="openOrbit('${p.id}')">${miniOrbit(p, rows)}
+        <span style="min-width:0;display:block"><h3>${esc(p.name)}</h3>${p.description ? `<p class="ob-goal">${esc(p.description)}</p>` : ''}
+        <span class="ob-meta">${srcTag(p)}<span class="ob-chip">${plural(linked.length, 'person', 'people')}</span>${k ? `<span class="ob-chip cold">${k} going cold</span>` : ''}${sug ? `<span class="ob-chip ai">${sug} suggested</span>` : ''}</span></span></button>`;
+    }).join('');
+    const notion = list.filter(isNotionProject).length;
+    return `<div class="ob-wrap">
+      <div class="title" style="display:flex;align-items:center;justify-content:space-between">Projects
+        <span style="display:flex;align-items:center;gap:8px">${gearBtn()}<button type="button" class="icon-btn ob-plus" aria-label="New project" title="New project" onclick="openNewProject()">+</button></span></div>
+      <p class="sub">${list.length ? [plural(list.length, 'project', 'projects'), notion ? `${notion} from Notion` : '', list.length - notion ? `${list.length - notion} made here` : ''].filter(Boolean).join(' · ') : 'Syncy matches everyone you meet to your projects.'}</p>
+      <div class="ob-summary"><div><b>${act}</b><span>Act now</span></div><div class="hot"><b>${cold}</b><span>Going cold</span></div><div><b>${s.people.length}</b><span>People met</span></div></div>
+      <div class="ob-sec">Your projects</div>
+      ${cards || `<div class="empty">No projects yet. Add your first one and Syncy will place the people you meet around it.</div>
+        <button type="button" class="btn btn-primary btn-block" style="margin-top:12px" onclick="openNewProject()">New project</button>`}
+    </div>`;
+  },
+
+  orbit() {
+    const list = projects(), i = orbitIndex();
+    return `<div class="ob-wrap">
+      <div class="ob-hdr"><button type="button" class="ob-back" onclick="go('projects')">Projects</button><span class="ob-sp"></span><span class="ob-count" id="obCount">${i + 1} / ${list.length}</span></div>
+      <div class="ob-dots" id="obDots" role="group" aria-label="Projects" style="--c:${projColor(list[i])}">${list.map((p, k) => `<button type="button" aria-label="${esc(p.name)}" aria-current="${k === i}" onclick="setOrbit(${k})"></button>`).join('')}</div>
+      ${list.length > 1 ? '<div class="ob-hint">Swipe for the next project</div>' : ''}
+      <div class="ob-pager" id="obPager" tabindex="0" aria-label="Project orbits. Left and right arrows switch project.">
+        <div class="ob-track" id="obTrack" style="transform:translateX(${-i * 100}%)">${list.map((p, k) => orbitSlide(p, k === i)).join('')}</div></div>
+    </div>`;
+  },
+
+  newproject() {
+    const n = ui.newConn === 'notion';
+    return `<div class="ob-wrap">
+      <div class="ob-hdr"><button type="button" class="ob-back" onclick="go('projects')">Projects</button></div>
+      <div class="title">New project</div>
+      <p class="sub">Syncy matches everyone you meet against the goal.</p>
+      <div class="ob-sec" style="margin-top:4px">Bring it in</div>
+      <div class="ob-conn">
+        <button type="button" aria-pressed="${n}" aria-label="Bring it in from Notion" onclick="ui.newConn=ui.newConn==='notion'?null:'notion';render()"><span class="ob-src ob-src-notion"><b>N</b></span>Notion</button>
+        <button type="button" disabled><span class="ob-src ob-src-drive"><b>D</b></span><span>Google Drive<small>Coming soon</small></span></button>
+      </div>
+      ${n ? notionPanelHtml() : ''}
+      <div class="ob-sec">Or write it here</div>
+      <label class="field" style="margin-top:0"><span>Name</span><input class="edit" id="pName" placeholder="e.g. Find a UX designer partner"></label>
+      <label class="field"><span>What are you trying to achieve?</span><textarea class="edit" id="pDesc" rows="3" placeholder="e.g. Find 2 companies that would sponsor maintenance."></textarea></label>
+      <p class="ob-note">One or two sentences. This is what Syncy matches people against.</p>
+      <button type="button" class="btn btn-primary btn-block" onclick="addProject()">Create project</button>
+    </div>`;
   },
 
   scan() {
@@ -1082,9 +1462,10 @@ const SCREENS = {
     if (!c) return `<div class="title">Contact unavailable</div><p class="sub">This contact may have been deleted.</p><button class="btn" onclick="go(ui.tab)">Back to contacts</button>`;
     const p = proj(c.project_id), ev = event(c.event_id);
     return `
-      <div class="flowbar"><button class="icon-btn" aria-label="Back" onclick="go(ui.tab)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><span class="step">${ev ? esc(ev.name) : ''}</span><span class="flow-actions"><button class="btn btn-sm" onclick="editContact()">Edit</button><button class="btn btn-sm" style="color:var(--danger)" onclick="deleteCurrentContact()">Delete</button></span></div>
+      <div class="flowbar"><button class="icon-btn" aria-label="Back" onclick="detailBack()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button><span class="step">${ev ? esc(ev.name) : ''}</span><span class="flow-actions"><button class="btn btn-sm" onclick="editContact()">Edit</button><button class="btn btn-sm" style="color:var(--danger)" onclick="deleteCurrentContact()">Delete</button></span></div>
       <div class="who"><span role="button" tabindex="0" aria-label="Open contact info" style="cursor:pointer" onclick="openInfoSheet()">${avatar(c.name, 56)}</span><div style="flex:1;min-width:0"><div class="n" role="button" tabindex="0" style="cursor:pointer" onclick="openInfoSheet()" onkeydown="if(event.key==='Enter')openInfoSheet()">${esc(personLabel(c))} <span class="muted" aria-hidden="true">›</span></div><div class="r">${esc([c.role, c.company].filter(Boolean).join(' · '))}</div>
         <div class="r">${p ? `${projTag(p)}${esc(p.name.split(':')[0])} · ` : ''}${srcBadge(c.source, c.profile_url)}${STAGE_LABEL[c.stage]}</div></div></div>
+      ${relevanceBlock(c)}
       ${c.next_step ? `<div class="step-card">
         <span class="due ${isOverdue(c) ? 'over' : ''}">${isOverdue(c) ? 'Overdue since ' : 'Next step · '}${c.next_step_date ? fmtDate(c.next_step_date) : 'no date'}</span>
         <b>${esc(c.next_step)}</b>
@@ -1163,7 +1544,7 @@ function eventHome() {
       </div>` : ''}
     <div class="section-title">People you met here <span class="n">${list.length}</span></div>
     ${list.length ? list.map(c => personRow(c)).join('') : '<div class="empty">Nobody yet. Scan the first QR code.</div>'}
-    <div class="scan-dock"><button class="scan-cta" onclick="startScan()">${ICONS.qr}<span>Scan a QR code</span></button></div>`;
+    <div class="scan-dock"><button class="scan-cta" onclick="startScan()">${ICONS.qr}${ICONS.scanPlus}<span>Scan a QR code</span></button></div>`;
 }
 
 // ---------- after-render hooks ----------
@@ -1190,6 +1571,7 @@ function animateLiveSteps() {
   paint();
 }
 const AFTER = {
+  orbit: bindOrbitSwipe,
   contacts() {
     if (!ui.focusProject) return;
     const pid = ui.focusProject;
@@ -1764,6 +2146,7 @@ function openInfoSheet() {
 }
 function openContact(id) {
   const c = db.get('contacts', id);
+  ui.detailFrom = ui.screen === 'orbit' ? 'orbit' : null;
   if (c.status === 'captured') { openNote(id); return; }
   if (c.status === 'review' || c.status === 'processing') { ui.draft = c; ui.from = 'note'; ui.contactId = id; go('review'); return; }
   ui.contactId = id;
@@ -1803,7 +2186,9 @@ async function deleteCurrentContact() {
 function addProject() {
   const name = document.getElementById('pName').value.trim();
   if (!name) { document.getElementById('pName').focus(); return; }
-  db.insert('projects', { name, description: document.getElementById('pDesc').value.trim(), emoji: document.getElementById('pEmoji')?.value.trim() || '', archived: false, external_source: null, external_id: null, external_updated_at: null });
+  db.insert('projects', { name, description: document.getElementById('pDesc').value.trim(), emoji: document.getElementById('pEmoji')?.value.trim() ?? '📌', archived: false, external_source: null, external_id: null, external_updated_at: null });
+  toast('Project added', { type: 'success' });
+  if (ui.screen === 'newproject') { document.getElementById('pName').value = ''; document.getElementById('pDesc').value = ''; if (navigationReady) history.back(); else go('projects'); return; }
   render();
 }
 function projectFormHtml(p) {
@@ -1866,7 +2251,7 @@ async function refreshNotionStatus() {
 async function connectNotion() {
   notionUi.busy = true; notionUi.message = ''; render();
   try {
-    const redirectUri = new URL('notion-callback.html', location.origin).href;
+    const redirectUri = new URL('notion-callback.html', location.href.split(/[?#]/)[0]).href;
     const result = await db.notion('start', { redirect_uri: redirectUri });
     location.assign(result.authorization_url);
   } catch (error) {
